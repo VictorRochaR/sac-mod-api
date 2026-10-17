@@ -13,6 +13,17 @@ class KeyScope(str, Enum):
     PUBLIC = "public"
 
 
+class ReviewStatus(str, Enum):
+    APPROVED = "approved"
+    PENDING_REVIEW = "pending_review"
+    REJECTED = "rejected"
+
+
+class InteractionKind(str, Enum):
+    CHAT = "chat"
+    REVIEW = "review"
+
+
 @dataclass
 class Tenant:
     name: str
@@ -60,3 +71,44 @@ class SearchHit:
     chunk: Chunk
     filename: str
     score: float
+
+
+@dataclass
+class LlmConfig:
+    """Any OpenAI-compatible endpoint: Gemini, Groq, OpenRouter, Ollama, ..."""
+
+    tenant_id: UUID
+    base_url: str
+    api_key: str
+    model: str
+    updated_at: datetime = field(default_factory=_now)
+
+
+@dataclass
+class Review:
+    tenant_id: UUID
+    text: str
+    status: ReviewStatus
+    category: str
+    confidence: float
+    reason: str
+    product_id: str | None = None
+    author_name: str | None = None
+    rating: int | None = None
+    id: UUID = field(default_factory=uuid4)
+    created_at: datetime = field(default_factory=_now)
+
+
+@dataclass
+class Interaction:
+    """Audit log entry. `input_text` is stored already redacted of personal data."""
+
+    tenant_id: UUID
+    key_id: UUID
+    kind: InteractionKind
+    input_text: str
+    output_text: str
+    outcome: str
+    latency_ms: int
+    id: UUID = field(default_factory=uuid4)
+    created_at: datetime = field(default_factory=_now)

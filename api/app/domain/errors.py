@@ -24,3 +24,21 @@ class EmptyDocument(DomainError):
 
 class PayloadTooLarge(DomainError):
     pass
+
+
+class ValidationFailed(DomainError):
+    pass
+
+
+class LlmNotConfigured(DomainError):
+    """The tenant has not set up an LLM yet."""
+
+
+class LlmUnavailable(DomainError):
+    """The tenant's LLM endpoint failed or returned something unusable."""
+
+
+class RateLimited(DomainError):
+    def __init__(self, retry_after: int):
+        super().__init__(f"rate limit exceeded, retry in {retry_after}s")
+        self.retry_after = retry_after

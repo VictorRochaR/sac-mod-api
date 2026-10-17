@@ -3,11 +3,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.api.routers import account, catalog, platform
+from app.api.routers import account, catalog, chat, interactions, llm, platform, reviews
 from app.config import Settings
 from app.domain import errors
+from app.infra.crypto import Cipher
 from app.infra.db.session import build_engine, build_session_factory, create_schema
 from app.infra.embeddings import FastEmbedEmbedder, HashingEmbedder
+from app.infra.llm_client import OpenAICompatibleClient
+from app.infra.rate_limit import SlidingWindowLimiter
+from app.infra.url_guard import make_url_guard
 
 STATUS_BY_ERROR: dict[type[errors.DomainError], int] = {
     errors.Unauthorized: 401,
@@ -16,6 +20,10 @@ STATUS_BY_ERROR: dict[type[errors.DomainError], int] = {
     errors.PayloadTooLarge: 413,
     errors.UnsupportedFormat: 415,
     errors.EmptyDocument: 422,
+    errors.ValidationFailed: 422,
+    errors.LlmNotConfigured: 409,
+    errors.LlmUnavailable: 502,
+    errors.RateLimited: 429,
 }
 
 
@@ -43,13 +51,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         else FastEmbedEmbedder(settings.embedding_model)
     )
 
+    app.state.cipher = Cipher(settings.secrets_key)
+    app.state.url_guard = make_url_guard(settings.block_private_llm_hosts)
+    app.state.llm_client = OpenAICompatibleClient(settings.llm_timeout_seconds)
+    app.state.limiter = SlidingWindowLimiter(settings.rate_limit_per_minute)
+
     @app.exception_handler(errors.DomainError)
     async def domain_error_handler(_: Request, exc: errors.DomainError):
-        return JSONResponse({"detail": str(exc)}, status_code=STATUS_BY_ERROR.get(type(exc), 400))
+        headers = {"Retry-After": str(exc.retry_after)} if isinstance(exc, errors.RateLimited) else None
+        return JSONResponse({"detail": str(exc)}, status_code=STATUS_BY_ERROR.get(type(exc), 400), headers=headers)
 
     app.include_router(platform.router)
     app.include_router(account.router)
     app.include_router(catalog.router)
+    app.include_router(llm.router)
+    app.include_router(chat.router)
+    app.include_router(reviews.router)
+    app.include_router(interactions.router)
 
     @app.get("/health", tags=["meta"])
     def health():

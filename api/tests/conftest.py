@@ -2,6 +2,7 @@ import os
 
 import psycopg
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
 
@@ -9,6 +10,7 @@ from app.config import Settings
 from app.infra.db.models import Base
 from app.infra.db.session import build_engine
 from app.main import create_app
+from tests.fakes import FakeLlm
 
 PLATFORM_KEY = "test-platform-key"
 TEST_DB = "sac_test"
@@ -34,19 +36,29 @@ def settings() -> Settings:
     return Settings(
         database_url=_database_url(),
         platform_admin_key=PLATFORM_KEY,
+        secrets_key=Fernet.generate_key().decode(),
         embedding_backend="fake",
         chunk_size=300,
         chunk_overlap=30,
         max_upload_bytes=50_000,
+        chat_min_relevance=0.05,
+        rate_limit_per_minute=0,
     )
 
 
 @pytest.fixture
-def client(settings):
+def llm():
+    return FakeLlm()
+
+
+@pytest.fixture
+def client(settings, llm):
     engine = build_engine(settings.database_url)
     Base.metadata.drop_all(engine)  # fresh schema per test
     engine.dispose()
-    with TestClient(create_app(settings)) as c:
+    app = create_app(settings)
+    app.state.llm_client = llm
+    with TestClient(app) as c:
         yield c
 
 

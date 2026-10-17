@@ -11,15 +11,22 @@ The API is the product; admin panels and storefronts are just clients of it.
 | Tenants + API keys (admin / public scopes) | done |
 | Catalog ingestion (txt, md, csv, xlsx, pdf), chunking, local PT-BR embeddings, pgvector | done |
 | Semantic search endpoint | done |
-| `POST /v1/chat` (RAG answer via per-tenant LLM `base_url + key + model`) | next |
-| `POST /v1/reviews` (moderation) | next |
+| Per-tenant LLM config (`base_url + api_key + model`, any OpenAI-compatible provider, key encrypted at rest) | done |
+| `POST /v1/chat`: RAG answer, grounded prompt, human handoff, PII redaction, retry on provider hiccups | done |
+| `POST /v1/reviews`: LLM moderation, human review queue, public listing of approved only | done |
+| Interaction log, per-key rate limit | done |
+| Semantic cache, load tests, LGPD audit, diagrams | next |
 
 ## Run
 
 ```bash
 docker compose up -d            # db + api on :8000 (first upload downloads the embedding model, ~220MB)
-docker compose run --rm -e EMBEDDING_BACKEND=fake api pytest -q
+docker compose run --rm -e EMBEDDING_BACKEND=fake api pytest -q     # LLM is faked in tests
+GEMINI_API_KEY=... scripts/smoke_gemini.sh                          # end-to-end against a real LLM
 ```
+
+Secrets stay out of git: keep local values in `.env` (ignored). Set `SECRETS_KEY` (Fernet) and
+`PLATFORM_ADMIN_KEY` to your own values outside development.
 
 Interactive docs: http://localhost:8000/docs. The platform key comes from `PLATFORM_ADMIN_KEY`
 (default `dev-platform-key`, change it outside development).
@@ -41,7 +48,30 @@ curl -X POST localhost:8000/v1/search -H "Authorization: Bearer $ADMIN_KEY" \
 # 4. mint a public key to embed in the storefront
 curl -X POST localhost:8000/v1/keys -H "Authorization: Bearer $ADMIN_KEY" \
   -H 'content-type: application/json' -d '{"name":"loja-site","scope":"public"}'
+
+# 5. point the tenant at an LLM (Gemini free tier shown; Groq, OpenRouter, Ollama work the same way)
+curl -X PUT localhost:8000/v1/llm -H "Authorization: Bearer $ADMIN_KEY" -H 'content-type: application/json' \
+  -d '{"base_url":"https://generativelanguage.googleapis.com/v1beta/openai","api_key":"...","model":"gemini-flash-latest"}'
+
+# 6. storefront (public key): ask a question, post a review, list approved reviews
+curl -X POST localhost:8000/v1/chat -H "Authorization: Bearer $PUBLIC_KEY" -H 'content-type: application/json' \
+  -d '{"question":"A mochila cabe notebook de 15 polegadas?","history":[]}'
+curl -X POST localhost:8000/v1/reviews -H "Authorization: Bearer $PUBLIC_KEY" -H 'content-type: application/json' \
+  -d '{"text":"Chegou rápido, recomendo!","product_id":"mochila-urbana","rating":5}'
+curl "localhost:8000/v1/reviews?product_id=mochila-urbana" -H "Authorization: Bearer $PUBLIC_KEY"
+
+# 7. back-office (admin key): moderation queue, decide, audit log
+curl "localhost:8000/v1/reviews?status=pending_review" -H "Authorization: Bearer $ADMIN_KEY"
+curl -X POST localhost:8000/v1/reviews/$ID/decision -H "Authorization: Bearer $ADMIN_KEY" \
+  -H 'content-type: application/json' -d '{"decision":"approve"}'
+curl "localhost:8000/v1/interactions?kind=chat" -H "Authorization: Bearer $ADMIN_KEY"
 ```
+
+`/v1/chat` answers `handoff: true` (without spending LLM tokens when nothing relevant was
+retrieved) whenever the catalog does not cover the question, so the storefront can offer a human.
+Reviews are published only when the model says `ok` with confidence >= `MODERATION_APPROVE_THRESHOLD`;
+anything else waits in `pending_review`. CPF, CNPJ, e-mail, phone and card numbers are redacted
+before text reaches the LLM or the interaction log.
 
 ## Layout
 
@@ -60,4 +90,7 @@ covers cross-tenant isolation.
 
 - Tabular files are packed up to `CHUNK_SIZE` chars, so several products can share a chunk.
   One-row-per-chunk would sharpen retrieval for catalogs.
+- The rate limiter is in-process; use a shared store (Redis) when running more than one replica.
+- Set `BLOCK_PRIVATE_LLM_HOSTS=true` on hosted deployments so tenants cannot point the LLM URL at internal addresses.
+- Failed LLM calls (502) are not written to the interaction log yet.
 - Schema is created with `create_all` at startup; switch to Alembic before the first real deploy.

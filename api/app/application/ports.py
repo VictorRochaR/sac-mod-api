@@ -1,7 +1,18 @@
 from typing import Protocol
 from uuid import UUID
 
-from app.domain.entities import ApiKey, Chunk, Document, SearchHit, Tenant
+from app.domain.entities import (
+    ApiKey,
+    Chunk,
+    Document,
+    Interaction,
+    InteractionKind,
+    LlmConfig,
+    Review,
+    ReviewStatus,
+    SearchHit,
+    Tenant,
+)
 
 
 class TenantRepository(Protocol):
@@ -28,6 +39,33 @@ class DocumentRepository(Protocol):
 class ChunkRepository(Protocol):
     def add_many(self, chunks: list[Chunk], vectors: list[list[float]]) -> None: ...
     def search(self, tenant_id: UUID, vector: list[float], limit: int) -> list[SearchHit]: ...
+
+
+class LlmConfigRepository(Protocol):
+    def get(self, tenant_id: UUID) -> LlmConfig | None: ...
+    def save(self, config: LlmConfig) -> None: ...
+
+
+class ReviewRepository(Protocol):
+    def add(self, review: Review) -> None: ...
+    def get(self, tenant_id: UUID, review_id: UUID) -> Review | None: ...
+    def save(self, review: Review) -> None: ...
+    def list_for_tenant(
+        self, tenant_id: UUID, status: ReviewStatus | None, product_id: str | None, limit: int, offset: int
+    ) -> list[Review]: ...
+
+
+class InteractionRepository(Protocol):
+    def add(self, interaction: Interaction) -> None: ...
+    def list_for_tenant(
+        self, tenant_id: UUID, kind: InteractionKind | None, limit: int, offset: int
+    ) -> list[Interaction]: ...
+
+
+class LlmClient(Protocol):
+    def complete(self, config: LlmConfig, messages: list[dict], temperature: float) -> str:
+        """Return the assistant text; raise LlmUnavailable on any failure."""
+        ...
 
 
 class Embedder(Protocol):

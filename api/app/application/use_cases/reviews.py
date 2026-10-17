@@ -1,0 +1,94 @@
+import time
+from uuid import UUID
+
+from app.application import prompts
+from app.application.ports import InteractionRepository, LlmClient, LlmConfigRepository, ReviewRepository
+from app.application.use_cases.llm import require_llm_config
+from app.domain.entities import Interaction, InteractionKind, Review, ReviewStatus
+from app.domain.errors import NotFound, ValidationFailed
+from app.domain.pii import redact
+
+
+class SubmitReview:
+    """Classify a review with the LLM. Only clearly-ok reviews are published; everything
+    else (violations, low confidence, unparseable verdicts) waits for human review."""
+
+    def __init__(
+        self,
+        reviews: ReviewRepository,
+        configs: LlmConfigRepository,
+        llm: LlmClient,
+        interactions: InteractionRepository,
+        approve_threshold: float,
+    ):
+        self._reviews = reviews
+        self._configs = configs
+        self._llm = llm
+        self._interactions = interactions
+        self._approve_threshold = approve_threshold
+
+    def execute(
+        self,
+        tenant_id: UUID,
+        key_id: UUID,
+        text: str,
+        product_id: str | None,
+        author_name: str | None,
+        rating: int | None,
+    ) -> Review:
+        config = require_llm_config(self._configs, tenant_id)
+        started = time.monotonic()
+
+        raw = self._llm.complete(config, prompts.moderation_messages(redact(text)), temperature=0.0)
+        verdict = prompts.parse_classification(raw)
+        approved = verdict.category == "ok" and verdict.confidence >= self._approve_threshold
+
+        review = Review(
+            tenant_id=tenant_id,
+            text=text,
+            status=ReviewStatus.APPROVED if approved else ReviewStatus.PENDING_REVIEW,
+            category=verdict.category,
+            confidence=verdict.confidence,
+            reason=verdict.reason,
+            product_id=product_id,
+            author_name=author_name,
+            rating=rating,
+        )
+        self._reviews.add(review)
+        self._interactions.add(
+            Interaction(
+                tenant_id=tenant_id,
+                key_id=key_id,
+                kind=InteractionKind.REVIEW,
+                input_text=redact(text),
+                output_text=f"{verdict.category} ({verdict.confidence:.2f}): {verdict.reason}",
+                outcome=review.status.value,
+                latency_ms=int((time.monotonic() - started) * 1000),
+            )
+        )
+        return review
+
+
+class ListReviews:
+    def __init__(self, reviews: ReviewRepository):
+        self._reviews = reviews
+
+    def execute(
+        self, tenant_id: UUID, status: ReviewStatus | None, product_id: str | None, limit: int, offset: int
+    ) -> list[Review]:
+        return self._reviews.list_for_tenant(tenant_id, status, product_id, limit, offset)
+
+
+class DecideReview:
+    def __init__(self, reviews: ReviewRepository):
+        self._reviews = reviews
+
+    def execute(self, tenant_id: UUID, review_id: UUID, approve: bool) -> Review:
+        review = self._reviews.get(tenant_id, review_id)
+        if review is None:
+            raise NotFound("review not found")
+        if review.status is not ReviewStatus.PENDING_REVIEW:
+            raise ValidationFailed("only reviews pending human review can be decided")
+        review.status = ReviewStatus.APPROVED if approve else ReviewStatus.REJECTED
+        self._reviews.save(review)
+        return review

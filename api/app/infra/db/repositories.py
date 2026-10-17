@@ -3,8 +3,29 @@ from uuid import UUID
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.domain.entities import ApiKey, Chunk, Document, KeyScope, SearchHit, Tenant
-from app.infra.db.models import ApiKeyModel, ChunkModel, DocumentModel, TenantModel
+from app.domain.entities import (
+    ApiKey,
+    Chunk,
+    Document,
+    Interaction,
+    InteractionKind,
+    KeyScope,
+    LlmConfig,
+    Review,
+    ReviewStatus,
+    SearchHit,
+    Tenant,
+)
+from app.infra.crypto import Cipher
+from app.infra.db.models import (
+    ApiKeyModel,
+    ChunkModel,
+    DocumentModel,
+    InteractionModel,
+    LlmConfigModel,
+    ReviewModel,
+    TenantModel,
+)
 
 
 class SqlTenantRepository:
@@ -143,6 +164,143 @@ class SqlChunkRepository:
             )
             for c, filename, dist in rows
         ]
+
+
+class SqlLlmConfigRepository:
+    def __init__(self, session: Session, cipher: Cipher):
+        self._session = session
+        self._cipher = cipher
+
+    def get(self, tenant_id: UUID) -> LlmConfig | None:
+        row = self._session.get(LlmConfigModel, tenant_id)
+        if row is None:
+            return None
+        return LlmConfig(
+            tenant_id=row.tenant_id,
+            base_url=row.base_url,
+            api_key=self._cipher.decrypt(row.api_key_encrypted),
+            model=row.model,
+            updated_at=row.updated_at,
+        )
+
+    def save(self, config: LlmConfig) -> None:
+        row = self._session.get(LlmConfigModel, config.tenant_id)
+        if row is None:
+            row = LlmConfigModel(tenant_id=config.tenant_id)
+            self._session.add(row)
+        row.base_url = config.base_url
+        row.api_key_encrypted = self._cipher.encrypt(config.api_key)
+        row.model = config.model
+        row.updated_at = config.updated_at
+        self._session.flush()
+
+
+class SqlReviewRepository:
+    def __init__(self, session: Session):
+        self._session = session
+
+    def add(self, review: Review) -> None:
+        self._session.add(ReviewModel(**_review_columns(review)))
+        self._session.flush()
+
+    def get(self, tenant_id: UUID, review_id: UUID) -> Review | None:
+        row = self._session.scalar(
+            select(ReviewModel).where(ReviewModel.id == review_id, ReviewModel.tenant_id == tenant_id)
+        )
+        return _to_review(row) if row else None
+
+    def save(self, review: Review) -> None:
+        row = self._session.get(ReviewModel, review.id)
+        row.status = review.status.value
+        self._session.flush()
+
+    def list_for_tenant(
+        self, tenant_id: UUID, status: ReviewStatus | None, product_id: str | None, limit: int, offset: int
+    ) -> list[Review]:
+        query = select(ReviewModel).where(ReviewModel.tenant_id == tenant_id)
+        if status is not None:
+            query = query.where(ReviewModel.status == status.value)
+        if product_id is not None:
+            query = query.where(ReviewModel.product_id == product_id)
+        rows = self._session.scalars(query.order_by(ReviewModel.created_at.desc()).limit(limit).offset(offset))
+        return [_to_review(r) for r in rows]
+
+
+class SqlInteractionRepository:
+    def __init__(self, session: Session):
+        self._session = session
+
+    def add(self, interaction: Interaction) -> None:
+        self._session.add(
+            InteractionModel(
+                id=interaction.id,
+                tenant_id=interaction.tenant_id,
+                key_id=interaction.key_id,
+                kind=interaction.kind.value,
+                input_text=interaction.input_text,
+                output_text=interaction.output_text,
+                outcome=interaction.outcome,
+                latency_ms=interaction.latency_ms,
+                created_at=interaction.created_at,
+            )
+        )
+        self._session.flush()
+
+    def list_for_tenant(
+        self, tenant_id: UUID, kind: InteractionKind | None, limit: int, offset: int
+    ) -> list[Interaction]:
+        query = select(InteractionModel).where(InteractionModel.tenant_id == tenant_id)
+        if kind is not None:
+            query = query.where(InteractionModel.kind == kind.value)
+        rows = self._session.scalars(
+            query.order_by(InteractionModel.created_at.desc()).limit(limit).offset(offset)
+        )
+        return [
+            Interaction(
+                id=r.id,
+                tenant_id=r.tenant_id,
+                key_id=r.key_id,
+                kind=InteractionKind(r.kind),
+                input_text=r.input_text,
+                output_text=r.output_text,
+                outcome=r.outcome,
+                latency_ms=r.latency_ms,
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
+
+
+def _review_columns(review: Review) -> dict:
+    return {
+        "id": review.id,
+        "tenant_id": review.tenant_id,
+        "product_id": review.product_id,
+        "author_name": review.author_name,
+        "rating": review.rating,
+        "text": review.text,
+        "status": review.status.value,
+        "category": review.category,
+        "confidence": review.confidence,
+        "reason": review.reason,
+        "created_at": review.created_at,
+    }
+
+
+def _to_review(row: ReviewModel) -> Review:
+    return Review(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        product_id=row.product_id,
+        author_name=row.author_name,
+        rating=row.rating,
+        text=row.text,
+        status=ReviewStatus(row.status),
+        category=row.category,
+        confidence=row.confidence,
+        reason=row.reason,
+        created_at=row.created_at,
+    )
 
 
 def _to_key(row: ApiKeyModel) -> ApiKey:

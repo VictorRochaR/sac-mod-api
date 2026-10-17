@@ -6,6 +6,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://sac:sac@db:5432/sac"
     platform_admin_key: str
+    secrets_key: str  # Fernet key; encrypts tenants' LLM API keys at rest
 
     embedding_backend: str = "local"  # "local" (fastembed) or "fake" (tests)
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
@@ -14,3 +15,12 @@ class Settings(BaseSettings):
     chunk_size: int = 800
     chunk_overlap: int = 100
     max_upload_bytes: int = 10 * 1024 * 1024
+
+    chat_top_k: int = 4
+    chat_min_relevance: float = 0.2  # retrieved chunks scoring below this count as "not in the catalog"
+    chat_history_limit: int = 6
+    moderation_approve_threshold: float = 0.7
+
+    llm_timeout_seconds: float = 30.0
+    block_private_llm_hosts: bool = False  # turn on for hosted deployments (SSRF)
+    rate_limit_per_minute: int = 60  # per API key on LLM-backed endpoints; 0 disables

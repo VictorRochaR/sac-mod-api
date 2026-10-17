@@ -17,6 +17,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://sac:sac@db:5432/sac
       PLATFORM_ADMIN_KEY: ${PLATFORM_ADMIN_KEY:-dev-platform-key}
+      # Development-only default; generate your own for anything else:
+      # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+      SECRETS_KEY: ${SECRETS_KEY:-x4FNjCRZ9Qe3zYeMVBRkXzXk4FYyGEgYeOtjXLwd2Sk=}
       EMBEDDING_BACKEND: ${EMBEDDING_BACKEND:-local}
     ports: ["8000:8000"]
     volumes:
