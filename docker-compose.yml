@@ -1,0 +1,30 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: sac
+      POSTGRES_PASSWORD: sac
+      POSTGRES_DB: sac
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sac -d sac"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgresql+psycopg://sac:sac@db:5432/sac
+      PLATFORM_ADMIN_KEY: ${PLATFORM_ADMIN_KEY:-dev-platform-key}
+      EMBEDDING_BACKEND: ${EMBEDDING_BACKEND:-local}
+    ports: ["8000:8000"]
+    volumes:
+      - ./api:/srv
+      - fastembed_cache:/tmp/fastembed_cache
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  fastembed_cache:

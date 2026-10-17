@@ -1,0 +1,84 @@
+from uuid import UUID
+
+from app.application.ports import ChunkRepository, DocumentParser, DocumentRepository, Embedder
+from app.domain.chunking import chunk_text
+from app.domain.entities import Chunk, Document
+from app.domain.errors import EmptyDocument, NotFound, PayloadTooLarge
+
+
+class IngestDocument:
+    """Parse, chunk, embed and store a catalog file. Re-uploading a filename replaces it."""
+
+    def __init__(
+        self,
+        documents: DocumentRepository,
+        chunks: ChunkRepository,
+        parser: DocumentParser,
+        embedder: Embedder,
+        chunk_size: int,
+        chunk_overlap: int,
+        max_bytes: int,
+    ):
+        self._documents = documents
+        self._chunks = chunks
+        self._parser = parser
+        self._embedder = embedder
+        self._chunk_size = chunk_size
+        self._chunk_overlap = chunk_overlap
+        self._max_bytes = max_bytes
+
+    def execute(self, tenant_id: UUID, filename: str, content_type: str, data: bytes) -> Document:
+        if len(data) > self._max_bytes:
+            raise PayloadTooLarge(f"file exceeds {self._max_bytes} bytes")
+
+        pieces = chunk_text(self._parser.parse(filename, data), self._chunk_size, self._chunk_overlap)
+        if not pieces:
+            raise EmptyDocument("no text could be extracted from the file")
+        vectors = self._embedder.embed(pieces)
+
+        previous = self._documents.get_by_filename(tenant_id, filename)
+        if previous is not None:
+            self._documents.delete(previous)
+
+        document = Document(
+            tenant_id=tenant_id, filename=filename, content_type=content_type, chunk_count=len(pieces)
+        )
+        self._documents.add(document)
+        self._chunks.add_many(
+            [
+                Chunk(tenant_id=tenant_id, document_id=document.id, position=i, content=text)
+                for i, text in enumerate(pieces)
+            ],
+            vectors,
+        )
+        return document
+
+
+class ListDocuments:
+    def __init__(self, documents: DocumentRepository):
+        self._documents = documents
+
+    def execute(self, tenant_id: UUID) -> list[Document]:
+        return self._documents.list_for_tenant(tenant_id)
+
+
+class GetDocument:
+    def __init__(self, documents: DocumentRepository):
+        self._documents = documents
+
+    def execute(self, tenant_id: UUID, document_id: UUID) -> Document:
+        document = self._documents.get(tenant_id, document_id)
+        if document is None:
+            raise NotFound("document not found")
+        return document
+
+
+class DeleteDocument:
+    def __init__(self, documents: DocumentRepository):
+        self._documents = documents
+
+    def execute(self, tenant_id: UUID, document_id: UUID) -> None:
+        document = self._documents.get(tenant_id, document_id)
+        if document is None:
+            raise NotFound("document not found")
+        self._documents.delete(document)

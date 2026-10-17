@@ -1,0 +1,122 @@
+import secrets
+from collections.abc import Iterator
+from typing import Annotated
+
+from fastapi import Depends, Header, Request
+from sqlalchemy.orm import Session
+
+from app.application.use_cases.documents import DeleteDocument, GetDocument, IngestDocument, ListDocuments
+from app.application.use_cases.search import SearchCatalog
+from app.application.use_cases.tenants import (
+    AuthenticateKey,
+    CreateTenant,
+    IssueApiKey,
+    ListApiKeys,
+    RevokeApiKey,
+)
+from app.domain.entities import ApiKey, KeyScope
+from app.domain.errors import Forbidden, Unauthorized
+from app.infra.db.repositories import (
+    SqlApiKeyRepository,
+    SqlChunkRepository,
+    SqlDocumentRepository,
+    SqlTenantRepository,
+)
+from app.infra.parsers import FileDocumentParser
+
+
+def get_session(request: Request) -> Iterator[Session]:
+    with request.app.state.session_factory() as session:
+        try:
+            yield session
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+
+
+SessionDep = Annotated[Session, Depends(get_session)]
+
+
+def _bearer(authorization: str | None, x_api_key: str | None) -> str:
+    if x_api_key:
+        return x_api_key
+    if authorization and authorization.lower().startswith("bearer "):
+        return authorization[7:].strip()
+    raise Unauthorized("missing API key (use 'Authorization: Bearer <key>' or 'X-API-Key')")
+
+
+def require_platform(
+    request: Request,
+    authorization: Annotated[str | None, Header()] = None,
+    x_api_key: Annotated[str | None, Header()] = None,
+) -> None:
+    supplied = _bearer(authorization, x_api_key)
+    if not secrets.compare_digest(supplied, request.app.state.settings.platform_admin_key):
+        raise Unauthorized("invalid platform key")
+
+
+def current_key(
+    session: SessionDep,
+    authorization: Annotated[str | None, Header()] = None,
+    x_api_key: Annotated[str | None, Header()] = None,
+) -> ApiKey:
+    raw = _bearer(authorization, x_api_key)
+    return AuthenticateKey(SqlApiKeyRepository(session)).execute(raw)
+
+
+def admin_key(key: Annotated[ApiKey, Depends(current_key)]) -> ApiKey:
+    if key.scope is not KeyScope.ADMIN:
+        raise Forbidden("this endpoint requires an admin API key")
+    return key
+
+
+PlatformDep = Depends(require_platform)
+AnyKeyDep = Annotated[ApiKey, Depends(current_key)]
+AdminKeyDep = Annotated[ApiKey, Depends(admin_key)]
+
+
+def create_tenant_uc(session: SessionDep) -> CreateTenant:
+    keys = SqlApiKeyRepository(session)
+    return CreateTenant(SqlTenantRepository(session), IssueApiKey(keys))
+
+
+def issue_key_uc(session: SessionDep) -> IssueApiKey:
+    return IssueApiKey(SqlApiKeyRepository(session))
+
+
+def list_keys_uc(session: SessionDep) -> ListApiKeys:
+    return ListApiKeys(SqlApiKeyRepository(session))
+
+
+def revoke_key_uc(session: SessionDep) -> RevokeApiKey:
+    return RevokeApiKey(SqlApiKeyRepository(session))
+
+
+def ingest_uc(request: Request, session: SessionDep) -> IngestDocument:
+    settings = request.app.state.settings
+    return IngestDocument(
+        SqlDocumentRepository(session),
+        SqlChunkRepository(session),
+        FileDocumentParser(),
+        request.app.state.embedder,
+        settings.chunk_size,
+        settings.chunk_overlap,
+        settings.max_upload_bytes,
+    )
+
+
+def list_documents_uc(session: SessionDep) -> ListDocuments:
+    return ListDocuments(SqlDocumentRepository(session))
+
+
+def get_document_uc(session: SessionDep) -> GetDocument:
+    return GetDocument(SqlDocumentRepository(session))
+
+
+def delete_document_uc(session: SessionDep) -> DeleteDocument:
+    return DeleteDocument(SqlDocumentRepository(session))
+
+
+def search_uc(request: Request, session: SessionDep) -> SearchCatalog:
+    return SearchCatalog(SqlChunkRepository(session), request.app.state.embedder)
