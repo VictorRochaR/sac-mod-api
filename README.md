@@ -18,7 +18,7 @@ The API is the product; admin panels and storefronts are just clients of it.
 | Semantic answer cache (per tenant, cleared on catalog/LLM change) | done |
 | LGPD: erasure routes, retention purge, tenant offboarding, security review ([docs/lgpd-e-seguranca.md](docs/lgpd-e-seguranca.md)) | done |
 | Diagrams ([docs/diagramas.md](docs/diagramas.md)) | done |
-| Load tests | next |
+| Load tests and horizontal-scaling validation ([docs/teste-de-carga.md](docs/teste-de-carga.md)) | done |
 
 Diagrams (architecture, clean-architecture layers, data model, RAG and moderation flows): [docs/diagramas.md](docs/diagramas.md).
 
@@ -26,6 +26,8 @@ Diagrams (architecture, clean-architecture layers, data model, RAG and moderatio
 
 ```bash
 docker compose up -d            # db + api on :8000 (first upload downloads the embedding model, ~220MB)
+WORKERS=4 docker compose up -d  # more API processes (stateless; measured 3.2x throughput with 4)
+API_PORT=8010 docker compose up -d   # if host port 8000 is taken
 docker compose run --rm -e EMBEDDING_BACKEND=fake api pytest -q     # LLM is faked in tests
 GEMINI_API_KEY=... scripts/smoke_gemini.sh                          # end-to-end against a real LLM
 ```
@@ -82,6 +84,11 @@ retrieved) whenever the catalog does not cover the question, so the storefront c
 Reviews are published only when the model says `ok` with confidence >= `MODERATION_APPROVE_THRESHOLD`;
 anything else waits in `pending_review`. CPF, CNPJ, e-mail, phone and card numbers are redacted
 before text reaches the LLM or the interaction log.
+
+## License
+
+Copyright (c) 2026 Victor José Brigeiro da Rocha. Released under the
+[Server Side Public License v1](LICENSE) (official text, unmodified).
 
 ## Layout
 

@@ -275,7 +275,7 @@ stateDiagram-v2
 
 ```mermaid
 flowchart LR
-    U["Cliente HTTP"] -->|":8000"| A["container api<br/>uvicorn + FastAPI"]
+    U["Cliente HTTP"] -->|":8000"| A["container api<br/>uvicorn, N workers + FastAPI<br/>(sem estado, escala horizontal)"]
     A -->|"SQL + pgvector"| D[("container db<br/>postgres 16 + pgvector")]
     A -->|"HTTPS"| L["Provedor de LLM<br/>(externo ou Ollama local)"]
     A --- M["volume: modelo de embeddings"]
