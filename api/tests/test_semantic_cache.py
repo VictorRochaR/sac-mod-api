@@ -134,6 +134,8 @@ def test_chat_prompt_allows_recommendations_but_keeps_the_no_invention_rule(clie
 
     system = llm.calls[0]["messages"][0]["content"]
     assert "recomendação" in system and "SOMENTE" in system
+    # a related-but-imperfect product is presented with what the catalog does not say, not a handoff
+    assert "o que o catálogo não informa" in system and "NÃO responda SEM_RESPOSTA" in system
     assert "<contexto>" in llm.calls[0]["messages"][-1]["content"]
     assert "Mochila Urbana" in llm.calls[0]["messages"][-1]["content"]  # the relevant product reaches the model
 
