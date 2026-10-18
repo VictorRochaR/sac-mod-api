@@ -125,6 +125,10 @@ covers cross-tenant isolation.
 
 ## Known tuning items
 
+- Free LLM tiers have small per-model daily quotas (Gemini's free tier allowed 20 requests/day on some models at the
+  time of testing). When one runs out, `/v1/chat` and `/v1/reviews` answer `503` with `Retry-After` and a message saying
+  when it resets, without retrying. Quotas are per model, so switching the model with `PUT /v1/llm` (for example to a
+  `*-flash-lite` model) or moving to another provider restores service right away.
 - The rate limiter is in-process; use a shared store (Redis) when running more than one replica.
 - Set `BLOCK_PRIVATE_LLM_HOSTS=true` on hosted deployments so tenants cannot point the LLM URL at internal addresses.
 - The container still runs as root and ships test dependencies; see the production checklist in

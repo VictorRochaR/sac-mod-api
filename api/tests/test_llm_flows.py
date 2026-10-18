@@ -162,6 +162,24 @@ def test_chat_maps_llm_outage_to_502(client, llm, make_tenant):
     assert r.status_code == 502
 
 
+def test_exhausted_llm_quota_is_a_clear_503_with_retry_after(client, llm, make_tenant):
+    from app.domain.errors import LlmQuotaExceeded
+
+    t = make_tenant()
+    configure_llm(client, t["headers"])
+    upload_catalog(client, t["headers"])
+
+    def out_of_quota():
+        raise LlmQuotaExceeded(16987)
+
+    llm.on_call = out_of_quota
+    r = client.post("/v1/chat", headers=t["headers"], json={"question": "preco da mochila urbana?"})
+
+    assert r.status_code == 503 and r.headers["retry-after"] == "16987"
+    assert "quota exhausted" in r.json()["detail"] and "4h43min" in r.json()["detail"]
+    assert [e["outcome"] for e in client.get("/v1/interactions", headers=t["headers"]).json()] == ["llm_error"]
+
+
 def test_llm_failures_are_still_written_to_the_audit_log(client, llm, make_tenant):
     t = make_tenant()
     configure_llm(client, t["headers"])

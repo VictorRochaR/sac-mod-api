@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from app.domain.entities import LlmConfig
-from app.domain.errors import LlmUnavailable
+from app.domain.errors import LlmQuotaExceeded, LlmUnavailable
 from app.infra.llm_client import OpenAICompatibleClient
 
 CONFIG = LlmConfig(tenant_id="00000000-0000-0000-0000-000000000000", base_url="https://llm.test/v1", api_key="k", model="m")
@@ -52,6 +52,36 @@ def test_gives_up_after_max_attempts():
     with pytest.raises(LlmUnavailable, match="3 attempts"):
         complete(client)
     assert len(calls) == 3
+
+
+GEMINI_QUOTA_BODY = {
+    "error": {
+        "code": 429,
+        "status": "RESOURCE_EXHAUSTED",
+        "details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "16987s"}],
+    }
+}
+
+
+def test_daily_quota_429_fails_fast_without_burning_more_requests():
+    client, calls = make_client([httpx.Response(429, json=GEMINI_QUOTA_BODY)])
+    with pytest.raises(LlmQuotaExceeded, match="4h43min") as exc:
+        complete(client)
+    assert len(calls) == 1 and exc.value.retry_after == 16987
+
+
+def test_quota_delay_is_also_read_from_the_retry_after_header():
+    client, calls = make_client([httpx.Response(429, headers={"Retry-After": "3600"}, json={})])
+    with pytest.raises(LlmQuotaExceeded) as exc:
+        complete(client)
+    assert exc.value.retry_after == 3600 and len(calls) == 1
+
+
+def test_short_429_is_a_burst_limit_and_is_retried():
+    client, calls = make_client(
+        [httpx.Response(429, headers={"Retry-After": "2"}, json={}), httpx.Response(200, json=OK)]
+    )
+    assert complete(client) == "olá" and len(calls) == 2
 
 
 def test_does_not_retry_client_errors():

@@ -26,6 +26,7 @@ STATUS_BY_ERROR: dict[type[errors.DomainError], int] = {
     errors.ValidationFailed: 422,
     errors.LlmNotConfigured: 409,
     errors.LlmUnavailable: 502,
+    errors.LlmQuotaExceeded: 503,
     errors.RateLimited: 429,
 }
 
@@ -84,7 +85,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(errors.DomainError)
     async def domain_error_handler(_: Request, exc: errors.DomainError):
-        headers = {"Retry-After": str(exc.retry_after)} if isinstance(exc, errors.RateLimited) else None
+        retry_after = getattr(exc, "retry_after", None)
+        headers = {"Retry-After": str(retry_after)} if retry_after is not None else None
         return JSONResponse({"detail": str(exc)}, status_code=STATUS_BY_ERROR.get(type(exc), 400), headers=headers)
 
     @app.exception_handler(PoolTimeout)

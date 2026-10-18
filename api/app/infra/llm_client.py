@@ -1,15 +1,19 @@
 import logging
+import math
+import re
 import time
 from collections.abc import Callable
 
 import httpx
 
 from app.domain.entities import LlmConfig
-from app.domain.errors import LlmUnavailable
+from app.domain.errors import LlmQuotaExceeded, LlmUnavailable
 
 logger = logging.getLogger(__name__)
 
 _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+_MAX_RETRY_WAIT_SECONDS = 10  # a 429 asking for a longer wait is a quota, not a burst limit
+_RETRY_DELAY = re.compile(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"')
 
 
 class OpenAICompatibleClient:
@@ -60,6 +64,12 @@ class OpenAICompatibleClient:
         except httpx.HTTPError as exc:
             raise _Transient(f"{type(exc).__name__}") from exc
 
+        if response.status_code == 429:
+            wait = _retry_delay_seconds(response)
+            if wait is not None and wait > _MAX_RETRY_WAIT_SECONDS:
+                # A daily/monthly quota, not a burst limit: every retry would be refused (and may be billed).
+                logger.error("LLM provider quota exhausted, resets in %ds", wait)
+                raise LlmQuotaExceeded(wait)
         if response.status_code in _RETRYABLE_STATUS:
             raise _Transient(f"HTTP {response.status_code}")
         if response.status_code >= 400:
@@ -78,3 +88,12 @@ class OpenAICompatibleClient:
 
 class _Transient(Exception):
     pass
+
+
+def _retry_delay_seconds(response: httpx.Response) -> int | None:
+    """How long the provider says to wait: the Retry-After header, or Gemini's `"retryDelay": "16987s"`."""
+    header = response.headers.get("retry-after", "")
+    if header.isdigit():
+        return int(header)
+    match = _RETRY_DELAY.search(response.text)
+    return math.ceil(float(match.group(1))) if match else None
