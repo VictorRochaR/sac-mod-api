@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
-from app.api.routers import account, catalog, chat, interactions, llm, platform, reviews
+from app.api.routers import account, catalog, chat, interactions, llm, moderation, platform, reviews
 from app.config import Settings
 from app.domain import errors
 from app.infra.crypto import Cipher
@@ -102,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(llm.router)
     app.include_router(chat.router)
     app.include_router(reviews.router)
+    app.include_router(moderation.router)
     app.include_router(interactions.router)
 
     @app.get("/health", tags=["meta"])

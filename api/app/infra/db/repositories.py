@@ -18,6 +18,7 @@ from app.domain.entities import (
     InteractionKind,
     KeyScope,
     LlmConfig,
+    ModerationStrictness,
     OutcomeStats,
     Review,
     ReviewStatus,
@@ -33,6 +34,7 @@ from app.infra.db.models import (
     DocumentModel,
     InteractionModel,
     LlmConfigModel,
+    ModerationSettingsModel,
     ReviewModel,
     TenantModel,
 )
@@ -250,6 +252,23 @@ class SqlLlmConfigRepository:
         row.api_key_encrypted = self._cipher.encrypt(config.api_key)
         row.model = config.model
         row.updated_at = config.updated_at
+        self._session.flush()
+
+
+class SqlModerationSettingsRepository:
+    def __init__(self, session: Session):
+        self._session = session
+
+    def get(self, tenant_id: UUID) -> ModerationStrictness | None:
+        row = self._session.get(ModerationSettingsModel, tenant_id)
+        return ModerationStrictness(row.strictness) if row else None
+
+    def save(self, tenant_id: UUID, strictness: ModerationStrictness) -> None:
+        row = self._session.get(ModerationSettingsModel, tenant_id)
+        if row is None:
+            row = ModerationSettingsModel(tenant_id=tenant_id)
+            self._session.add(row)
+        row.strictness = strictness.value
         self._session.flush()
 
 

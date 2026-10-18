@@ -19,6 +19,17 @@ class ReviewStatus(str, Enum):
     REJECTED = "rejected"
 
 
+class ModerationStrictness(str, Enum):
+    """What happens to a review that contains profanity but attacks nobody."""
+
+    STRICT = "strict"  # held for human review
+    LENIENT = "lenient"  # published
+
+    @property
+    def publishable_categories(self) -> frozenset[str]:
+        return frozenset({"ok"}) if self is ModerationStrictness.STRICT else frozenset({"ok", "profanity"})
+
+
 class InteractionKind(str, Enum):
     CHAT = "chat"
     REVIEW = "review"

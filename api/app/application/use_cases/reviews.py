@@ -10,9 +10,11 @@ from app.application.ports import (
     Transaction,
 )
 from app.application.use_cases.llm import require_llm_config
-from app.domain.entities import Interaction, InteractionKind, Review, ReviewStatus
+from app.application.use_cases.moderation import GetModerationStrictness
+from app.domain.entities import Interaction, InteractionKind, ModerationStrictness, Review, ReviewStatus
 from app.domain.errors import LlmUnavailable, NotFound, ValidationFailed
 from app.domain.pii import redact
+from app.domain.profanity import find_profanity
 
 
 class SubmitReview:
@@ -30,6 +32,7 @@ class SubmitReview:
         llm: LlmClient,
         interactions: InteractionRepository,
         transaction: Transaction,
+        strictness: GetModerationStrictness,
         approve_threshold: float,
     ):
         self._reviews = reviews
@@ -37,6 +40,7 @@ class SubmitReview:
         self._llm = llm
         self._interactions = interactions
         self._transaction = transaction
+        self._strictness = strictness
         self._approve_threshold = approve_threshold
 
     def execute(
@@ -51,15 +55,24 @@ class SubmitReview:
         config = require_llm_config(self._configs, tenant_id)
         started = time.monotonic()
         safe_text = redact(text)
+        strictness = self._strictness.execute(tenant_id)
 
-        self._transaction.release()  # do not hold a DB connection while waiting for the LLM
-        try:
-            raw = self._llm.complete(config, prompts.moderation_messages(safe_text), temperature=0.0)
-        except LlmUnavailable as exc:
-            self._log(tenant_id, key_id, safe_text, str(exc), "llm_error", started)
-            raise
-        verdict = prompts.parse_classification(raw)
-        approved = verdict.category == "ok" and verdict.confidence >= self._approve_threshold
+        if strictness is ModerationStrictness.STRICT and find_profanity(safe_text):
+            # Deterministic safety net: the LLM is not consistent about profanity, so a known
+            # word is held for a human without asking it (also saves the call).
+            verdict = prompts.Classification("profanity", 1.0, "linguagem imprópria detectada")
+        else:
+            self._transaction.release()  # do not hold a DB connection while waiting for the LLM
+            try:
+                raw = self._llm.complete(config, prompts.moderation_messages(safe_text), temperature=0.0)
+            except LlmUnavailable as exc:
+                self._log(tenant_id, key_id, safe_text, str(exc), "llm_error", started)
+                raise
+            verdict = prompts.parse_classification(raw)
+        # The model only labels; what each label means for publishing is this tenant's policy.
+        approved = (
+            verdict.category in strictness.publishable_categories and verdict.confidence >= self._approve_threshold
+        )
 
         review = Review(
             tenant_id=tenant_id,

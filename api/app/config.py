@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     chat_min_relevance: float = 0.2  # retrieved chunks scoring below this count as "not in the catalog"
     chat_history_limit: int = 6
     moderation_approve_threshold: float = 0.7
+    moderation_default_strictness: str = "strict"  # "strict" holds profanity for review, "lenient" publishes it
 
     semantic_cache_enabled: bool = True
     semantic_cache_min_similarity: float = 0.95  # cosine similarity needed to reuse a previous answer

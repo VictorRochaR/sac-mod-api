@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domain.entities import InteractionKind, KeyScope, ReviewStatus
+from app.domain.entities import InteractionKind, KeyScope, ModerationStrictness, ReviewStatus
 
 
 class TenantCreate(BaseModel):
@@ -128,6 +128,12 @@ class ReviewDetailOut(ReviewOut):
     category: str
     confidence: float
     reason: str
+
+
+class ModerationSettings(BaseModel):
+    strictness: ModerationStrictness = Field(
+        description="strict: reviews with profanity wait for a human. lenient: profanity alone does not block publishing."
+    )
 
 
 class ReviewDecision(BaseModel):

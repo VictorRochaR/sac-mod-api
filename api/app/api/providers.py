@@ -14,10 +14,12 @@ from app.application.use_cases.chat import AnswerQuestion, ChatPolicy
 from app.application.use_cases.documents import DeleteDocument, GetDocument, IngestDocument, ListDocuments
 from app.application.use_cases.interactions import ListInteractions, SummarizeInteractions
 from app.application.use_cases.llm import GetLlmConfig, SetLlmConfig
+from app.application.use_cases.moderation import GetModerationStrictness, SetModerationStrictness
 from app.application.use_cases.privacy import DeleteTenant, EraseInteractions, EraseReview, PurgeExpiredData
 from app.application.use_cases.reviews import DecideReview, ListReviews, SubmitReview
 from app.application.use_cases.search import SearchCatalog
 from app.application.use_cases.tenants import CreateTenant, IssueApiKey, ListApiKeys, RevokeApiKey
+from app.domain.entities import ModerationStrictness
 from app.infra.db.repositories import (
     SqlAnswerCacheRepository,
     SqlApiKeyRepository,
@@ -25,6 +27,7 @@ from app.infra.db.repositories import (
     SqlDocumentRepository,
     SqlInteractionRepository,
     SqlLlmConfigRepository,
+    SqlModerationSettingsRepository,
     SqlReviewRepository,
     SqlTenantRepository,
     SqlTransaction,
@@ -129,6 +132,19 @@ def answer_question_uc(request: Request, session: SessionDep) -> AnswerQuestion:
     )
 
 
+def _strictness(request: Request, session: Session) -> GetModerationStrictness:
+    default = ModerationStrictness(request.app.state.settings.moderation_default_strictness)
+    return GetModerationStrictness(SqlModerationSettingsRepository(session), default)
+
+
+def get_moderation_uc(request: Request, session: SessionDep) -> GetModerationStrictness:
+    return Committing(_strictness(request, session), session)
+
+
+def set_moderation_uc(session: SessionDep) -> SetModerationStrictness:
+    return Committing(SetModerationStrictness(SqlModerationSettingsRepository(session)), session)
+
+
 def submit_review_uc(request: Request, session: SessionDep) -> SubmitReview:
     return Committing(
         SubmitReview(
@@ -137,6 +153,7 @@ def submit_review_uc(request: Request, session: SessionDep) -> SubmitReview:
             request.app.state.llm_client,
             SqlInteractionRepository(session),
             SqlTransaction(session),
+            _strictness(request, session),
             request.app.state.settings.moderation_approve_threshold,
         ),
         session,

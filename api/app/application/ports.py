@@ -10,6 +10,7 @@ from app.domain.entities import (
     Interaction,
     InteractionKind,
     LlmConfig,
+    ModerationStrictness,
     OutcomeStats,
     Review,
     ReviewStatus,
@@ -65,6 +66,11 @@ class ReviewRepository(Protocol):
     def list_for_tenant(
         self, tenant_id: UUID, status: ReviewStatus | None, product_id: str | None, limit: int, offset: int
     ) -> list[Review]: ...
+
+
+class ModerationSettingsRepository(Protocol):
+    def get(self, tenant_id: UUID) -> ModerationStrictness | None: ...
+    def save(self, tenant_id: UUID, strictness: ModerationStrictness) -> None: ...
 
 
 class InteractionRepository(Protocol):

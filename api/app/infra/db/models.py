@@ -58,6 +58,15 @@ class LlmConfigModel(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class ModerationSettingsModel(Base):
+    __tablename__ = "moderation_settings"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True
+    )
+    strictness: Mapped[str] = mapped_column(String(20))
+
+
 class ReviewModel(Base):
     __tablename__ = "reviews"
     __table_args__ = (Index("ix_reviews_tenant_status", "tenant_id", "status"),)
