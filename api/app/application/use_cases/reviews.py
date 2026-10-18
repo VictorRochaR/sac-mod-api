@@ -2,7 +2,13 @@ import time
 from uuid import UUID
 
 from app.application import prompts
-from app.application.ports import InteractionRepository, LlmClient, LlmConfigRepository, ReviewRepository
+from app.application.ports import (
+    InteractionRepository,
+    LlmClient,
+    LlmConfigRepository,
+    ReviewRepository,
+    Transaction,
+)
 from app.application.use_cases.llm import require_llm_config
 from app.domain.entities import Interaction, InteractionKind, Review, ReviewStatus
 from app.domain.errors import LlmUnavailable, NotFound, ValidationFailed
@@ -23,12 +29,14 @@ class SubmitReview:
         configs: LlmConfigRepository,
         llm: LlmClient,
         interactions: InteractionRepository,
+        transaction: Transaction,
         approve_threshold: float,
     ):
         self._reviews = reviews
         self._configs = configs
         self._llm = llm
         self._interactions = interactions
+        self._transaction = transaction
         self._approve_threshold = approve_threshold
 
     def execute(
@@ -44,6 +52,7 @@ class SubmitReview:
         started = time.monotonic()
         safe_text = redact(text)
 
+        self._transaction.release()  # do not hold a DB connection while waiting for the LLM
         try:
             raw = self._llm.complete(config, prompts.moderation_messages(safe_text), temperature=0.0)
         except LlmUnavailable as exc:

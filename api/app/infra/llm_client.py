@@ -26,7 +26,14 @@ class OpenAICompatibleClient:
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ):
-        self._http = httpx.Client(timeout=timeout, transport=transport, follow_redirects=False)
+        # Idle connections are dropped before servers (uvicorn: 5s) close them, so a pooled
+        # connection is never reused just as the other side hangs up (RemoteProtocolError).
+        self._http = httpx.Client(
+            timeout=timeout,
+            transport=transport,
+            follow_redirects=False,
+            limits=httpx.Limits(keepalive_expiry=3.0),
+        )
         self._max_attempts = max_attempts
         self._backoff = backoff_seconds
         self._sleep = sleep

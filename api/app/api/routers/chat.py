@@ -2,7 +2,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.api.deps import ThrottledKeyDep, answer_question_uc
+from app.api.deps import ThrottledKeyDep
+from app.api.providers import answer_question_uc
 from app.api.schemas import ChatRequest, ChatResponse, SourceOut
 from app.application.use_cases.chat import AnswerQuestion
 

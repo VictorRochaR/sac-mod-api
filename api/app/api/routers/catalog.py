@@ -3,14 +3,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile, status
 
-from app.api.deps import (
-    AdminKeyDep,
-    delete_document_uc,
-    get_document_uc,
-    ingest_uc,
-    list_documents_uc,
-    search_uc,
-)
+from app.api.deps import AdminKeyDep
+from app.api.providers import delete_document_uc, get_document_uc, ingest_uc, list_documents_uc, search_uc
 from app.api.schemas import DocumentOut, SearchHitOut, SearchRequest
 from app.application.use_cases.documents import DeleteDocument, GetDocument, IngestDocument, ListDocuments
 from app.application.use_cases.search import SearchCatalog

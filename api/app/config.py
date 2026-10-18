@@ -5,12 +5,18 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+psycopg://sac:sac@db:5432/sac"
+    # Requests one API process handles at the same time. It sizes both the request thread pool and the
+    # database pool, so a thread never blocks waiting for a connection (which deadlocks under load).
+    # PostgreSQL's max_connections must exceed WEB_WORKERS x worker_concurrency.
+    worker_concurrency: int = 40
+    db_pool_timeout_seconds: float = 10.0  # safety net: wait this long for a connection, then answer 503
     platform_admin_key: str
     secrets_key: str  # Fernet key; encrypts tenants' LLM API keys at rest
 
     embedding_backend: str = "local"  # "local" (fastembed) or "fake" (tests)
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_dim: int = 384
+    embedding_threads: int = 1  # ONNX threads per inference; see FastEmbedEmbedder
 
     chunk_size: int = 800
     chunk_overlap: int = 100

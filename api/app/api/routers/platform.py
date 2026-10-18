@@ -3,7 +3,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
 
-from app.api.deps import PlatformDep, create_tenant_uc, delete_tenant_uc, purge_expired_uc
+from app.api.deps import PlatformDep
+from app.api.providers import create_tenant_uc, delete_tenant_uc, purge_expired_uc
 from app.api.schemas import ApiKeyCreated, ApiKeyOut, PurgeOut, TenantCreate, TenantCreated
 from app.application.use_cases.privacy import DeleteTenant, PurgeExpiredData
 from app.application.use_cases.tenants import CreateTenant

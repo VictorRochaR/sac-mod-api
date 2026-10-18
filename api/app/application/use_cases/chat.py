@@ -10,6 +10,7 @@ from app.application.ports import (
     InteractionRepository,
     LlmClient,
     LlmConfigRepository,
+    Transaction,
 )
 from app.application.use_cases.llm import require_llm_config
 from app.domain.entities import CachedAnswer, Interaction, InteractionKind, SourceRef
@@ -51,6 +52,7 @@ class AnswerQuestion:
         configs: LlmConfigRepository,
         llm: LlmClient,
         interactions: InteractionRepository,
+        transaction: Transaction,
         policy: ChatPolicy,
     ):
         self._chunks = chunks
@@ -59,6 +61,7 @@ class AnswerQuestion:
         self._configs = configs
         self._llm = llm
         self._interactions = interactions
+        self._transaction = transaction
         self._policy = policy
 
     def execute(self, tenant_id: UUID, key_id: UUID, question: str, history: list[dict]) -> ChatAnswer:
@@ -81,6 +84,7 @@ class AnswerQuestion:
         called_llm = bool(hits)
         if hits:
             safe_history = [{"role": m["role"], "content": redact(m["content"])} for m in history[-policy.history_limit :]]
+            self._transaction.release()  # do not hold a DB connection while waiting for the LLM
             try:
                 raw = self._llm.complete(config, prompts.chat_messages(safe_question, hits, safe_history), temperature=0.2)
             except LlmUnavailable as exc:

@@ -3,7 +3,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
 
-from app.api.deps import AdminKeyDep, AnyKeyDep, issue_key_uc, list_keys_uc, revoke_key_uc
+from app.api.deps import AdminKeyDep, AnyKeyDep
+from app.api.providers import issue_key_uc, list_keys_uc, revoke_key_uc
 from app.api.schemas import ApiKeyCreate, ApiKeyCreated, ApiKeyOut, MeOut
 from app.application.use_cases.tenants import IssueApiKey, ListApiKeys, RevokeApiKey
 

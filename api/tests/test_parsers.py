@@ -90,6 +90,46 @@ def test_hashing_embedder_is_deterministic_and_normalized():
     assert embedder.embed([""])[0] == [0.0] * 16
 
 
+def test_fastembed_loads_the_model_once_even_with_concurrent_first_calls(monkeypatch):
+    """Regression: concurrent first requests used to load the model several times and crash."""
+    import threading
+    import time
+
+    loads = []
+
+    class Vector(list):
+        def tolist(self):
+            return list(self)
+
+    class SlowTextEmbedding:
+        def __init__(self, model_name, threads):
+            loads.append(model_name)
+            time.sleep(0.1)
+
+        def embed(self, texts):
+            return (Vector([1.0]) for _ in texts)
+
+    monkeypatch.setitem(sys.modules, "fastembed", types.SimpleNamespace(TextEmbedding=SlowTextEmbedding))
+    embedder = FastEmbedEmbedder("modelo-x")
+
+    threads = [threading.Thread(target=embedder.embed, args=(["a"],)) for _ in range(8)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+
+    assert loads == ["modelo-x"]
+
+
+def test_warm_up_loads_the_model_without_embedding_anything(monkeypatch):
+    loads = []
+    monkeypatch.setitem(
+        sys.modules,
+        "fastembed",
+        types.SimpleNamespace(TextEmbedding=lambda model_name, threads: loads.append((model_name, threads)) or object()),
+    )
+    FastEmbedEmbedder("modelo-y", threads=2).warm_up()
+    assert loads == [("modelo-y", 2)]  # the ONNX thread cap reaches the model
+
+
 def test_fastembed_embedder_loads_model_once_and_converts_vectors(monkeypatch):
     loaded = []
 
@@ -101,7 +141,7 @@ def test_fastembed_embedder_loads_model_once_and_converts_vectors(monkeypatch):
             return self._values
 
     class FakeTextEmbedding:
-        def __init__(self, model_name):
+        def __init__(self, model_name, threads):
             loaded.append(model_name)
 
         def embed(self, texts):

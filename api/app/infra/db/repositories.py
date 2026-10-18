@@ -34,6 +34,14 @@ from app.infra.db.models import (
 )
 
 
+class SqlTransaction:
+    def __init__(self, session: Session):
+        self._session = session
+
+    def release(self) -> None:
+        self._session.commit()
+
+
 class SqlTenantRepository:
     def __init__(self, session: Session):
         self._session = session

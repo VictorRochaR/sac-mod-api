@@ -2,7 +2,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.api.deps import AdminKeyDep, get_llm_config_uc, set_llm_config_uc
+from app.api.deps import AdminKeyDep
+from app.api.providers import get_llm_config_uc, set_llm_config_uc
 from app.api.schemas import LlmConfigIn, LlmConfigOut
 from app.application.use_cases.llm import GetLlmConfig, SetLlmConfig
 from app.domain.entities import LlmConfig

@@ -91,6 +91,16 @@ class LlmClient(Protocol):
         ...
 
 
+class Transaction(Protocol):
+    def release(self) -> None:
+        """Commit pending work and give the database connection back.
+
+        Call it before a slow external call (the LLM) so the request does not hold a
+        connection while it waits. Later repository calls simply acquire a new one.
+        """
+        ...
+
+
 class Embedder(Protocol):
     def embed(self, texts: list[str]) -> list[list[float]]: ...
 

@@ -2,7 +2,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import AdminKeyDep, erase_interactions_uc, list_interactions_uc, summarize_interactions_uc
+from app.api.deps import AdminKeyDep
+from app.api.providers import erase_interactions_uc, list_interactions_uc, summarize_interactions_uc
 from app.api.schemas import DeletedOut, InteractionOut, OutcomeStatsOut
 from app.application.use_cases.interactions import ListInteractions, SummarizeInteractions
 from app.application.use_cases.privacy import EraseInteractions

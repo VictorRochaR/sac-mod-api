@@ -5,6 +5,8 @@ services:
       POSTGRES_USER: sac
       POSTGRES_PASSWORD: sac
       POSTGRES_DB: sac
+    # WEB_WORKERS x WORKER_CONCURRENCY connections must fit under max_connections.
+    command: ["postgres", "-c", "max_connections=300"]
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
@@ -21,12 +23,26 @@ services:
       # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
       SECRETS_KEY: ${SECRETS_KEY:-x4FNjCRZ9Qe3zYeMVBRkXzXk4FYyGEgYeOtjXLwd2Sk=}
       EMBEDDING_BACKEND: ${EMBEDDING_BACKEND:-local}
-    ports: ["8000:8000"]
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
+      SEMANTIC_CACHE_ENABLED: ${SEMANTIC_CACHE_ENABLED:-true}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-40}  # per worker; also the DB pool size
+      WEB_WORKERS: ${WORKERS:-1}  # uvicorn worker processes; the API is stateless, so scale freely
+    command: ["sh", "-c", "exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --workers $${WEB_WORKERS}"]
+    ports: ["${API_PORT:-8000}:8000"]
     volumes:
       - ./api:/srv
       - fastembed_cache:/tmp/fastembed_cache
     depends_on:
       db: { condition: service_healthy }
+
+  # Load-test only: `docker compose --profile loadtest up -d mock-llm` (see docs/teste-de-carga.md)
+  mock-llm:
+    build: ./api
+    profiles: ["loadtest"]
+    environment:
+      MOCK_LLM_LATENCY_MS: ${MOCK_LLM_LATENCY_MS:-400}
+    volumes: ["./scripts:/scripts:ro"]
+    command: ["uvicorn", "mock_llm:app", "--app-dir", "/scripts", "--host", "0.0.0.0", "--port", "9000"]
 
 volumes:
   pgdata:

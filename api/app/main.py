@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
 
+import anyio.to_thread
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from app.api.routers import account, catalog, chat, interactions, llm, platform, reviews
 from app.config import Settings
@@ -30,11 +32,22 @@ STATUS_BY_ERROR: dict[type[errors.DomainError], int] = {
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    engine = build_engine(settings.database_url)
+    engine = build_engine(
+        settings.database_url,
+        pool_size=settings.worker_concurrency,
+        max_overflow=0,
+        pool_timeout=settings.db_pool_timeout_seconds,
+    )
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI):
+    async def lifespan(app: FastAPI):
+        # Endpoints are sync and run in this thread pool; capping it at the DB pool size means a
+        # request thread can always get a connection. Extra requests wait cheaply in the event loop.
+        anyio.to_thread.current_default_thread_limiter().total_tokens = settings.worker_concurrency
         create_schema(engine)
+        warm_up = getattr(app.state.embedder, "warm_up", None)
+        if warm_up is not None:
+            warm_up()  # load the embedding model before taking traffic
         yield
         engine.dispose()
 
@@ -52,7 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.embedder = (
         HashingEmbedder(settings.embedding_dim)
         if settings.embedding_backend == "fake"
-        else FastEmbedEmbedder(settings.embedding_model)
+        else FastEmbedEmbedder(settings.embedding_model, settings.embedding_threads)
     )
 
     origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
@@ -73,6 +86,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def domain_error_handler(_: Request, exc: errors.DomainError):
         headers = {"Retry-After": str(exc.retry_after)} if isinstance(exc, errors.RateLimited) else None
         return JSONResponse({"detail": str(exc)}, status_code=STATUS_BY_ERROR.get(type(exc), 400), headers=headers)
+
+    @app.exception_handler(PoolTimeout)
+    async def overloaded_handler(_: Request, __: PoolTimeout):
+        # Every database connection is busy: shed load explicitly instead of failing with a 500.
+        return JSONResponse(
+            {"detail": "server is busy, retry shortly"}, status_code=503, headers={"Retry-After": "1"}
+        )
 
     app.include_router(platform.router)
     app.include_router(account.router)

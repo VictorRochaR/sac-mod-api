@@ -3,15 +3,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.api.deps import (
-    AdminKeyDep,
-    AnyKeyDep,
-    ThrottledKeyDep,
-    decide_review_uc,
-    erase_review_uc,
-    list_reviews_uc,
-    submit_review_uc,
-)
+from app.api.deps import AdminKeyDep, AnyKeyDep, ThrottledKeyDep
+from app.api.providers import decide_review_uc, erase_review_uc, list_reviews_uc, submit_review_uc
 from app.api.schemas import ReviewDecision, ReviewDetailOut, ReviewIn, ReviewOut
 from app.application.use_cases.privacy import EraseReview
 from app.application.use_cases.reviews import DecideReview, ListReviews, SubmitReview
