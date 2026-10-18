@@ -9,13 +9,13 @@ from app.domain.errors import UnsupportedFormat
 
 
 class FileDocumentParser:
-    """Turns an uploaded catalog file into plain text.
+    """Turns an uploaded catalog file into independent text blocks.
 
-    Tabular files become one paragraph per row ("coluna: valor; ..."), so each product
-    stays together when the text is chunked.
+    Tabular files yield one block per row ("coluna: valor; ..."), so every product becomes
+    its own chunk and retrieval returns whole products. PDFs yield one block per page.
     """
 
-    def parse(self, filename: str, data: bytes) -> str:
+    def parse(self, filename: str, data: bytes) -> list[str]:
         extension = PurePath(filename).suffix.lower()
         handler = {
             ".txt": self._text,
@@ -26,7 +26,7 @@ class FileDocumentParser:
         }.get(extension)
         if handler is None:
             raise UnsupportedFormat(f"unsupported file type '{extension or filename}'")
-        return handler(data)
+        return [block for block in handler(data) if block.strip()]
 
     @staticmethod
     def _decode(data: bytes) -> str:
@@ -35,32 +35,32 @@ class FileDocumentParser:
         except UnicodeDecodeError:
             return data.decode("latin-1")
 
-    def _text(self, data: bytes) -> str:
-        return self._decode(data)
+    def _text(self, data: bytes) -> list[str]:
+        return [self._decode(data)]
 
-    def _csv(self, data: bytes) -> str:
+    def _csv(self, data: bytes) -> list[str]:
         text = self._decode(data)
-        dialect = csv.Sniffer().sniff(text[:2048], delimiters=",;\t") if text.strip() else csv.excel
-        return self._rows_to_text(list(csv.reader(io.StringIO(text), dialect)))
+        try:
+            dialect = csv.Sniffer().sniff(text[:2048], delimiters=",;\t")
+        except csv.Error:  # e.g. a single column, nothing to sniff
+            dialect = csv.excel
+        return self._rows_to_blocks(list(csv.reader(io.StringIO(text), dialect)))
 
-    def _xlsx(self, data: bytes) -> str:
+    def _xlsx(self, data: bytes) -> list[str]:
         workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-        sections = []
+        blocks: list[str] = []
         for sheet in workbook.worksheets:
             rows = [["" if cell is None else str(cell) for cell in row] for row in sheet.iter_rows(values_only=True)]
-            sections.append(self._rows_to_text(rows))
-        return "\n\n".join(filter(None, sections))
+            blocks.extend(self._rows_to_blocks(rows))
+        return blocks
 
-    def _pdf(self, data: bytes) -> str:
-        reader = PdfReader(io.BytesIO(data))
-        return "\n\n".join(filter(None, (page.extract_text() or "" for page in reader.pages)))
+    def _pdf(self, data: bytes) -> list[str]:
+        return [page.extract_text() or "" for page in PdfReader(io.BytesIO(data)).pages]
 
     @staticmethod
-    def _rows_to_text(rows: list[list[str]]) -> str:
+    def _rows_to_blocks(rows: list[list[str]]) -> list[str]:
         rows = [r for r in rows if any(c.strip() for c in r)]
         if not rows:
-            return ""
+            return []
         header, *body = rows
-        return "\n\n".join(
-            "; ".join(f"{h.strip()}: {v.strip()}" for h, v in zip(header, row) if v.strip()) for row in body
-        )
+        return ["; ".join(f"{h.strip()}: {v.strip()}" for h, v in zip(header, row) if v.strip()) for row in body]

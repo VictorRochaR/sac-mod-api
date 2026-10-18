@@ -37,6 +37,9 @@ class LlmNotConfigured(DomainError):
 class LlmUnavailable(DomainError):
     """The tenant's LLM endpoint failed or returned something unusable."""
 
+    # The request fails with 502, but the audit-log entry recorded before raising must be kept.
+    persist_on_error = True
+
 
 class RateLimited(DomainError):
     def __init__(self, retry_after: int):

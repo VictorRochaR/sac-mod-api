@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Request, Response, UploadFile, status
 
 from app.api.deps import (
     AdminKeyDep,
@@ -20,12 +20,15 @@ router = APIRouter(prefix="/v1", tags=["catalog"])
 
 @router.post("/documents", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
 def upload_document(
+    request: Request,
     key: AdminKeyDep,
     uc: Annotated[IngestDocument, Depends(ingest_uc)],
     file: Annotated[UploadFile, File(description="txt, md, csv, xlsx or pdf")],
 ):
     """Parses, chunks and embeds the file. Uploading an existing filename replaces it."""
-    return uc.execute(key.tenant_id, file.filename or "upload", file.content_type or "", file.file.read())
+    # Read one byte past the limit so an oversized upload is rejected without buffering all of it.
+    data = file.file.read(request.app.state.settings.max_upload_bytes + 1)
+    return uc.execute(key.tenant_id, file.filename or "upload", file.content_type or "", data)
 
 
 @router.get("/documents", response_model=list[DocumentOut])

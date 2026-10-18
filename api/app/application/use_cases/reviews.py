@@ -5,13 +5,17 @@ from app.application import prompts
 from app.application.ports import InteractionRepository, LlmClient, LlmConfigRepository, ReviewRepository
 from app.application.use_cases.llm import require_llm_config
 from app.domain.entities import Interaction, InteractionKind, Review, ReviewStatus
-from app.domain.errors import NotFound, ValidationFailed
+from app.domain.errors import LlmUnavailable, NotFound, ValidationFailed
 from app.domain.pii import redact
 
 
 class SubmitReview:
     """Classify a review with the LLM. Only clearly-ok reviews are published; everything
-    else (violations, low confidence, unparseable verdicts) waits for human review."""
+    else (violations, low confidence, unparseable verdicts) waits for human review.
+
+    Personal data typed into a review is redacted before anything is stored, so it can
+    never reach the public listing, the LLM or the audit log.
+    """
 
     def __init__(
         self,
@@ -38,14 +42,19 @@ class SubmitReview:
     ) -> Review:
         config = require_llm_config(self._configs, tenant_id)
         started = time.monotonic()
+        safe_text = redact(text)
 
-        raw = self._llm.complete(config, prompts.moderation_messages(redact(text)), temperature=0.0)
+        try:
+            raw = self._llm.complete(config, prompts.moderation_messages(safe_text), temperature=0.0)
+        except LlmUnavailable as exc:
+            self._log(tenant_id, key_id, safe_text, str(exc), "llm_error", started)
+            raise
         verdict = prompts.parse_classification(raw)
         approved = verdict.category == "ok" and verdict.confidence >= self._approve_threshold
 
         review = Review(
             tenant_id=tenant_id,
-            text=text,
+            text=safe_text,
             status=ReviewStatus.APPROVED if approved else ReviewStatus.PENDING_REVIEW,
             category=verdict.category,
             confidence=verdict.confidence,
@@ -55,18 +64,28 @@ class SubmitReview:
             rating=rating,
         )
         self._reviews.add(review)
+        self._log(
+            tenant_id,
+            key_id,
+            safe_text,
+            f"{verdict.category} ({verdict.confidence:.2f}): {verdict.reason}",
+            review.status.value,
+            started,
+        )
+        return review
+
+    def _log(self, tenant_id: UUID, key_id: UUID, text: str, output: str, outcome: str, started: float) -> None:
         self._interactions.add(
             Interaction(
                 tenant_id=tenant_id,
                 key_id=key_id,
                 kind=InteractionKind.REVIEW,
-                input_text=redact(text),
-                output_text=f"{verdict.category} ({verdict.confidence:.2f}): {verdict.reason}",
-                outcome=review.status.value,
+                input_text=text,
+                output_text=output,
+                outcome=outcome,
                 latency_ms=int((time.monotonic() - started) * 1000),
             )
         )
-        return review
 
 
 class ListReviews:

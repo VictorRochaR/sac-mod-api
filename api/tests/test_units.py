@@ -48,6 +48,18 @@ def test_rate_limiter_disabled_with_zero():
         limiter.check("k")
 
 
+def test_chunker_validates_size():
+    from app.domain.chunking import chunk_text
+
+    with pytest.raises(ValueError):
+        chunk_text("x", size=0, overlap=0)
+
+
+def test_url_guard_rejects_unresolvable_hosts_when_blocking_private():
+    with pytest.raises(ValidationFailed):
+        make_url_guard(True)("https://host-que-nao-existe.invalid/v1")
+
+
 def test_url_guard_scheme_and_private_hosts():
     make_url_guard(False)("http://localhost:11434/v1")  # local Ollama is fine in dev
     with pytest.raises(ValidationFailed):

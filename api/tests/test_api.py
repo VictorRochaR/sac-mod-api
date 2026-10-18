@@ -101,6 +101,39 @@ def test_rejects_unsupported_empty_and_oversized_files(client, make_tenant):
     assert upload(client, t["headers"], name="grande.txt", content="a " * 30_000).status_code == 413
 
 
+def test_each_csv_row_becomes_its_own_chunk(client, make_tenant):
+    t = make_tenant()
+    doc = upload(client, t["headers"]).json()
+    assert doc["chunk_count"] == 3
+    hits = client.post("/v1/search", headers=t["headers"], json={"query": "mochila notebook", "limit": 3}).json()
+    assert "Mochila Urbana" in hits[0]["content"] and "Tenis" not in hits[0]["content"]
+
+
+def test_list_and_revoke_unknown_key(client, make_tenant):
+    t = make_tenant()
+    client.post("/v1/keys", headers=t["headers"], json={"name": "site", "scope": "public"})
+    keys = client.get("/v1/keys", headers=t["headers"]).json()
+    assert {k["scope"] for k in keys} == {"admin", "public"}
+    assert all("key" not in k and k["prefix"].startswith("sk_") for k in keys)
+    missing = client.delete("/v1/keys/00000000-0000-0000-0000-000000000000", headers=t["headers"])
+    assert missing.status_code == 404
+
+
+def test_cors_allows_only_configured_origins(settings, llm):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    app = create_app(settings.model_copy(update={"cors_origins": "https://loja.exemplo.com, http://localhost:5173"}))
+    app.state.llm_client = llm
+    with TestClient(app) as c:
+        ask = {"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type"}
+        allowed = c.options("/v1/chat", headers={"Origin": "https://loja.exemplo.com", **ask})
+        denied = c.options("/v1/chat", headers={"Origin": "https://evil.example", **ask})
+    assert allowed.headers["access-control-allow-origin"] == "https://loja.exemplo.com"
+    assert "access-control-allow-origin" not in denied.headers
+
+
 def test_txt_document_is_chunked(client, make_tenant):
     t = make_tenant()
     text = "\n\n".join(f"Paragrafo {i} sobre politica de troca e devolucao em ate sete dias." for i in range(20))

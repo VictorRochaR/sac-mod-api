@@ -31,7 +31,11 @@ class IngestDocument:
         if len(data) > self._max_bytes:
             raise PayloadTooLarge(f"file exceeds {self._max_bytes} bytes")
 
-        pieces = chunk_text(self._parser.parse(filename, data), self._chunk_size, self._chunk_overlap)
+        pieces = [
+            piece
+            for block in self._parser.parse(filename, data)
+            for piece in chunk_text(block, self._chunk_size, self._chunk_overlap)
+        ]
         if not pieces:
             raise EmptyDocument("no text could be extracted from the file")
         vectors = self._embedder.embed(pieces)

@@ -162,6 +162,20 @@ def test_chat_maps_llm_outage_to_502(client, llm, make_tenant):
     assert r.status_code == 502
 
 
+def test_llm_failures_are_still_written_to_the_audit_log(client, llm, make_tenant):
+    t = make_tenant()
+    configure_llm(client, t["headers"])
+    upload_catalog(client, t["headers"])
+    llm.fail = True
+
+    assert client.post("/v1/chat", headers=t["headers"], json={"question": "preco da mochila?"}).status_code == 502
+    assert client.post("/v1/reviews", headers=t["headers"], json={"text": "bom"}).status_code == 502
+
+    logs = client.get("/v1/interactions", headers=t["headers"]).json()
+    assert sorted((e["kind"], e["outcome"]) for e in logs) == [("chat", "llm_error"), ("review", "llm_error")]
+    assert client.get("/v1/reviews", headers=t["headers"]).json() == []  # nothing half-saved
+
+
 def test_chat_uses_each_tenants_own_catalog_and_llm(client, llm, make_tenant):
     a, b = make_tenant("A"), make_tenant("B")
     configure_llm(client, a["headers"])
@@ -204,6 +218,20 @@ def test_violating_or_uncertain_reviews_wait_for_a_human(client, llm, make_tenan
     for reply in (verdict("toxic"), verdict("spam", 0.99), verdict("ok", 0.4), "isso não é json", verdict("???")):
         llm.reply = reply
         assert submit(client, t["headers"]).json()["status"] == "pending_review", reply
+
+
+def test_personal_data_in_reviews_is_redacted_before_storage(client, llm, make_tenant):
+    t = make_tenant()
+    configure_llm(client, t["headers"])
+    pub = public_headers(client, t["headers"])
+    llm.reply = verdict("ok")
+
+    r = submit(client, pub, text="Ótimo! Falem comigo: ana@exemplo.com ou (47) 99999-8888, CPF 123.456.789-09")
+
+    assert r.json()["text"] == "Ótimo! Falem comigo: [EMAIL] ou [TELEFONE], CPF [CPF]"
+    public_view = client.get("/v1/reviews", headers=pub).json()
+    assert "ana@exemplo.com" not in public_view[0]["text"]
+    assert "ana@exemplo.com" not in str(llm.calls[0]["messages"])
 
 
 def test_json_wrapped_in_markdown_fence_is_understood(client, llm, make_tenant):

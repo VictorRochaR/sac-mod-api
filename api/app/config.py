@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     chat_history_limit: int = 6
     moderation_approve_threshold: float = 0.7
 
+    cors_origins: str = ""  # comma-separated storefront origins allowed to call the API from a browser
+
     llm_timeout_seconds: float = 30.0
     block_private_llm_hosts: bool = False  # turn on for hosted deployments (SSRF)
     rate_limit_per_minute: int = 60  # per API key on LLM-backed endpoints; 0 disables

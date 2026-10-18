@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.routers import account, catalog, chat, interactions, llm, platform, reviews
@@ -50,6 +51,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.embedding_backend == "fake"
         else FastEmbedEmbedder(settings.embedding_model)
     )
+
+    origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["GET", "POST", "PUT", "DELETE"],
+            allow_headers=["Authorization", "X-API-Key", "Content-Type"],
+        )
 
     app.state.cipher = Cipher(settings.secrets_key)
     app.state.url_guard = make_url_guard(settings.block_private_llm_hosts)

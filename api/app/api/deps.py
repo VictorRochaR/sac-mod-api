@@ -37,8 +37,11 @@ def get_session(request: Request) -> Iterator[Session]:
         try:
             yield session
             session.commit()
-        except Exception:
-            session.rollback()
+        except Exception as exc:
+            if getattr(exc, "persist_on_error", False):
+                session.commit()
+            else:
+                session.rollback()
             raise
 
 
