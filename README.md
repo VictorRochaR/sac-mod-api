@@ -17,6 +17,8 @@ The API is the product; admin panels and storefronts are just clients of it.
 | Interaction log, per-key rate limit | done |
 | Semantic cache, load tests, LGPD audit, diagrams | next |
 
+Diagrams (architecture, clean-architecture layers, data model, RAG and moderation flows): [docs/diagramas.md](docs/diagramas.md).
+
 ## Run
 
 ```bash
