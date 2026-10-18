@@ -136,8 +136,42 @@ def test_chat_prompt_allows_recommendations_but_keeps_the_no_invention_rule(clie
     assert "recomendação" in system and "SOMENTE" in system
     # a related-but-imperfect product is presented with what the catalog does not say, not a handoff
     assert "o que o catálogo não informa" in system and "NÃO responda SEM_RESPOSTA" in system
+    assert "não confirma essa adequação" in system  # "será que serve?" gets specs plus a human offer
+    assert "Cumprimente só na primeira mensagem" in system  # no "Olá!" on every turn
     assert "<contexto>" in llm.calls[0]["messages"][-1]["content"]
     assert "Mochila Urbana" in llm.calls[0]["messages"][-1]["content"]  # the relevant product reaches the model
+
+
+def test_follow_up_questions_are_searched_with_the_conversation_context(client, llm, make_tenant):
+    """"Mas deve servir?" has no product word; the earlier questions tell the search what it is about."""
+    t = setup(client, llm, make_tenant)
+    history = [
+        {"role": "user", "content": "qual a melhor mochila urbana para o trabalho?"},
+        {"role": "assistant", "content": "A Mochila Urbana atende bem."},
+        {"role": "user", "content": "e para viajar?"},
+        {"role": "assistant", "content": "O catálogo não informa."},
+    ]
+
+    alone = client.post("/v1/chat", headers=t["headers"], json={"question": "mas deve servir?"}).json()
+    with_context = client.post(
+        "/v1/chat", headers=t["headers"], json={"question": "mas deve servir?", "history": history}
+    ).json()
+
+    assert alone["handoff"] is True  # nothing to search for on its own
+    assert with_context["handoff"] is False
+    assert "Mochila Urbana" in llm.calls[-1]["messages"][-1]["content"]  # the right product reached the model
+
+
+def test_retrieval_context_is_redacted_and_limited_to_recent_user_questions(client, llm, make_tenant):
+    t = setup(client, llm, make_tenant)
+    history = [
+        {"role": "user", "content": "meu cpf 123.456.789-09, preco da mochila urbana?"},
+        {"role": "assistant", "content": "R$ 189,00"},
+    ]
+    client.post("/v1/chat", headers=t["headers"], json={"question": "e o prazo?", "history": history})
+
+    sent = str(llm.calls[-1]["messages"])
+    assert "123.456.789-09" not in sent and "[CPF]" in sent
 
 
 def test_cache_never_crosses_tenants(client, llm, make_tenant):

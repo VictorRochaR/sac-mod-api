@@ -69,7 +69,12 @@ class AnswerQuestion:
         started = time.monotonic()
         policy = self._policy
         safe_question = redact(question)
-        [vector] = self._embedder.embed([safe_question])
+        safe_history = [{"role": m["role"], "content": redact(m["content"])} for m in history[-policy.history_limit :]]
+        # "E pra viajar?" or "Mas deve servir?" mean nothing alone: search with the person's previous
+        # questions too (with no history this is just the question, which is also what the cache keys on).
+        previous = [m["content"] for m in safe_history if m["role"] == "user"][-2:]
+        retrieval_text = " ".join([*previous, safe_question])
+        [vector] = self._embedder.embed([retrieval_text])
 
         # Follow-up turns depend on the conversation, so only stand-alone questions are cacheable.
         cacheable = policy.cache_enabled and not history
@@ -82,11 +87,10 @@ class AnswerQuestion:
                 self._log(tenant_id, key_id, safe_question, result.answer, "cached", started)
                 return result
 
-        retrieved = self._chunks.search(tenant_id, vector, policy.top_k, safe_question)
+        retrieved = self._chunks.search(tenant_id, vector, policy.top_k, retrieval_text)
         hits = [h for h in retrieved if h.score >= policy.min_relevance]
         called_llm = bool(hits)
         if hits:
-            safe_history = [{"role": m["role"], "content": redact(m["content"])} for m in history[-policy.history_limit :]]
             self._transaction.release()  # do not hold a DB connection while waiting for the LLM
             try:
                 raw = self._llm.complete(config, prompts.chat_messages(safe_question, hits, safe_history), temperature=0.2)
