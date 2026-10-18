@@ -1,6 +1,12 @@
 from uuid import UUID
 
-from app.application.ports import ChunkRepository, DocumentParser, DocumentRepository, Embedder
+from app.application.ports import (
+    AnswerCacheRepository,
+    ChunkRepository,
+    DocumentParser,
+    DocumentRepository,
+    Embedder,
+)
 from app.domain.chunking import chunk_text
 from app.domain.entities import Chunk, Document
 from app.domain.errors import EmptyDocument, NotFound, PayloadTooLarge
@@ -15,6 +21,7 @@ class IngestDocument:
         chunks: ChunkRepository,
         parser: DocumentParser,
         embedder: Embedder,
+        cache: AnswerCacheRepository,
         chunk_size: int,
         chunk_overlap: int,
         max_bytes: int,
@@ -23,6 +30,7 @@ class IngestDocument:
         self._chunks = chunks
         self._parser = parser
         self._embedder = embedder
+        self._cache = cache
         self._chunk_size = chunk_size
         self._chunk_overlap = chunk_overlap
         self._max_bytes = max_bytes
@@ -55,6 +63,7 @@ class IngestDocument:
             ],
             vectors,
         )
+        self._cache.clear(tenant_id)  # cached answers may no longer match the catalog
         return document
 
 
@@ -78,11 +87,13 @@ class GetDocument:
 
 
 class DeleteDocument:
-    def __init__(self, documents: DocumentRepository):
+    def __init__(self, documents: DocumentRepository, cache: AnswerCacheRepository):
         self._documents = documents
+        self._cache = cache
 
     def execute(self, tenant_id: UUID, document_id: UUID) -> None:
         document = self._documents.get(tenant_id, document_id)
         if document is None:
             raise NotFound("document not found")
         self._documents.delete(document)
+        self._cache.clear(tenant_id)

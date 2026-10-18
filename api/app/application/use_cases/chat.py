@@ -3,10 +3,16 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from app.application import prompts
-from app.application.ports import InteractionRepository, LlmClient, LlmConfigRepository
+from app.application.ports import (
+    AnswerCacheRepository,
+    ChunkRepository,
+    Embedder,
+    InteractionRepository,
+    LlmClient,
+    LlmConfigRepository,
+)
 from app.application.use_cases.llm import require_llm_config
-from app.application.use_cases.search import SearchCatalog
-from app.domain.entities import Interaction, InteractionKind, SearchHit
+from app.domain.entities import CachedAnswer, Interaction, InteractionKind, SourceRef
 from app.domain.errors import LlmUnavailable
 from app.domain.pii import redact
 
@@ -15,39 +21,66 @@ from app.domain.pii import redact
 class ChatAnswer:
     answer: str
     handoff: bool
-    sources: list[SearchHit]
+    sources: list[SourceRef]
+    cached: bool = False
+
+
+@dataclass(frozen=True)
+class ChatPolicy:
+    top_k: int
+    min_relevance: float
+    history_limit: int
+    cache_enabled: bool
+    cache_min_similarity: float
+    cache_ttl_seconds: int
 
 
 class AnswerQuestion:
-    """RAG answer over the tenant's catalog. When the catalog does not cover the question,
-    it hands off to a human instead of letting the model improvise."""
+    """RAG answer over the tenant's catalog.
+
+    Cost and safety guards, in order: a semantically equivalent earlier answer is reused
+    without calling the LLM; a question the catalog cannot support is handed to a human
+    without calling the LLM; otherwise the LLM answers from the retrieved context only.
+    """
 
     def __init__(
         self,
-        search: SearchCatalog,
+        chunks: ChunkRepository,
+        embedder: Embedder,
+        cache: AnswerCacheRepository,
         configs: LlmConfigRepository,
         llm: LlmClient,
         interactions: InteractionRepository,
-        top_k: int,
-        min_relevance: float,
-        history_limit: int,
+        policy: ChatPolicy,
     ):
-        self._search = search
+        self._chunks = chunks
+        self._embedder = embedder
+        self._cache = cache
         self._configs = configs
         self._llm = llm
         self._interactions = interactions
-        self._top_k = top_k
-        self._min_relevance = min_relevance
-        self._history_limit = history_limit
+        self._policy = policy
 
     def execute(self, tenant_id: UUID, key_id: UUID, question: str, history: list[dict]) -> ChatAnswer:
         config = require_llm_config(self._configs, tenant_id)
         started = time.monotonic()
+        policy = self._policy
         safe_question = redact(question)
+        [vector] = self._embedder.embed([safe_question])
 
-        hits = [h for h in self._search.execute(tenant_id, safe_question, self._top_k) if h.score >= self._min_relevance]
+        # Follow-up turns depend on the conversation, so only stand-alone questions are cacheable.
+        cacheable = policy.cache_enabled and not history
+        if cacheable:
+            hit = self._cache.find_similar(tenant_id, vector, policy.cache_min_similarity, policy.cache_ttl_seconds)
+            if hit is not None:
+                result = ChatAnswer(hit.answer, hit.handoff, hit.sources, cached=True)
+                self._log(tenant_id, key_id, safe_question, result.answer, "cached", started)
+                return result
+
+        hits = [h for h in self._chunks.search(tenant_id, vector, policy.top_k) if h.score >= policy.min_relevance]
+        called_llm = bool(hits)
         if hits:
-            safe_history = [{"role": m["role"], "content": redact(m["content"])} for m in history[-self._history_limit :]]
+            safe_history = [{"role": m["role"], "content": redact(m["content"])} for m in history[-policy.history_limit :]]
             try:
                 raw = self._llm.complete(config, prompts.chat_messages(safe_question, hits, safe_history), temperature=0.2)
             except LlmUnavailable as exc:
@@ -61,8 +94,13 @@ class AnswerQuestion:
         result = ChatAnswer(
             answer=prompts.HANDOFF_MESSAGE if handoff else answer,
             handoff=handoff,
-            sources=[] if handoff else hits,
+            sources=[] if handoff else [SourceRef(h.filename, h.chunk.content, h.score) for h in hits],
         )
+        # Only answers that cost an LLM call are worth caching; an empty-catalog handoff is free.
+        if cacheable and called_llm:
+            self._cache.add(
+                CachedAnswer(tenant_id, safe_question, result.answer, result.handoff, result.sources), vector
+            )
         self._log(tenant_id, key_id, safe_question, result.answer, "handoff" if handoff else "answered", started)
         return result
 

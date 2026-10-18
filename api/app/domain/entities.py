@@ -73,6 +73,34 @@ class SearchHit:
     score: float
 
 
+@dataclass(frozen=True)
+class OutcomeStats:
+    kind: InteractionKind
+    outcome: str
+    count: int
+    avg_latency_ms: int
+
+
+@dataclass(frozen=True)
+class SourceRef:
+    """A catalog excerpt an answer was grounded on."""
+
+    filename: str
+    content: str
+    score: float
+
+
+@dataclass
+class CachedAnswer:
+    tenant_id: UUID
+    question: str
+    answer: str
+    handoff: bool
+    sources: list[SourceRef]
+    id: UUID = field(default_factory=uuid4)
+    created_at: datetime = field(default_factory=_now)
+
+
 @dataclass
 class LlmConfig:
     """Any OpenAI-compatible endpoint: Gemini, Groq, OpenRouter, Ollama, ..."""

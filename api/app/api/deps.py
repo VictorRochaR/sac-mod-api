@@ -5,9 +5,9 @@ from typing import Annotated
 from fastapi import Depends, Header, Request
 from sqlalchemy.orm import Session
 
-from app.application.use_cases.chat import AnswerQuestion
+from app.application.use_cases.chat import AnswerQuestion, ChatPolicy
 from app.application.use_cases.documents import DeleteDocument, GetDocument, IngestDocument, ListDocuments
-from app.application.use_cases.interactions import ListInteractions
+from app.application.use_cases.interactions import ListInteractions, SummarizeInteractions
 from app.application.use_cases.llm import GetLlmConfig, SetLlmConfig
 from app.application.use_cases.reviews import DecideReview, ListReviews, SubmitReview
 from app.application.use_cases.search import SearchCatalog
@@ -21,6 +21,7 @@ from app.application.use_cases.tenants import (
 from app.domain.entities import ApiKey, KeyScope
 from app.domain.errors import Forbidden, Unauthorized
 from app.infra.db.repositories import (
+    SqlAnswerCacheRepository,
     SqlApiKeyRepository,
     SqlChunkRepository,
     SqlDocumentRepository,
@@ -110,6 +111,7 @@ def ingest_uc(request: Request, session: SessionDep) -> IngestDocument:
         SqlChunkRepository(session),
         FileDocumentParser(),
         request.app.state.embedder,
+        SqlAnswerCacheRepository(session),
         settings.chunk_size,
         settings.chunk_overlap,
         settings.max_upload_bytes,
@@ -125,7 +127,7 @@ def get_document_uc(session: SessionDep) -> GetDocument:
 
 
 def delete_document_uc(session: SessionDep) -> DeleteDocument:
-    return DeleteDocument(SqlDocumentRepository(session))
+    return DeleteDocument(SqlDocumentRepository(session), SqlAnswerCacheRepository(session))
 
 
 def search_uc(request: Request, session: SessionDep) -> SearchCatalog:
@@ -137,7 +139,9 @@ def _llm_configs(request: Request, session: Session) -> SqlLlmConfigRepository:
 
 
 def set_llm_config_uc(request: Request, session: SessionDep) -> SetLlmConfig:
-    return SetLlmConfig(_llm_configs(request, session), request.app.state.url_guard)
+    return SetLlmConfig(
+        _llm_configs(request, session), SqlAnswerCacheRepository(session), request.app.state.url_guard
+    )
 
 
 def get_llm_config_uc(request: Request, session: SessionDep) -> GetLlmConfig:
@@ -156,13 +160,20 @@ ThrottledKeyDep = Annotated[ApiKey, Depends(throttled)]
 def answer_question_uc(request: Request, session: SessionDep) -> AnswerQuestion:
     settings = request.app.state.settings
     return AnswerQuestion(
-        search_uc(request, session),
+        SqlChunkRepository(session),
+        request.app.state.embedder,
+        SqlAnswerCacheRepository(session),
         _llm_configs(request, session),
         request.app.state.llm_client,
         SqlInteractionRepository(session),
-        settings.chat_top_k,
-        settings.chat_min_relevance,
-        settings.chat_history_limit,
+        ChatPolicy(
+            top_k=settings.chat_top_k,
+            min_relevance=settings.chat_min_relevance,
+            history_limit=settings.chat_history_limit,
+            cache_enabled=settings.semantic_cache_enabled,
+            cache_min_similarity=settings.semantic_cache_min_similarity,
+            cache_ttl_seconds=settings.semantic_cache_ttl_seconds,
+        ),
     )
 
 
@@ -186,3 +197,7 @@ def decide_review_uc(session: SessionDep) -> DecideReview:
 
 def list_interactions_uc(session: SessionDep) -> ListInteractions:
     return ListInteractions(SqlInteractionRepository(session))
+
+
+def summarize_interactions_uc(session: SessionDep) -> SummarizeInteractions:
+    return SummarizeInteractions(SqlInteractionRepository(session))

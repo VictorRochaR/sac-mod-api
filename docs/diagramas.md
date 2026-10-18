@@ -87,6 +87,7 @@ erDiagram
     TENANTS ||--o| LLM_CONFIGS : configura
     TENANTS ||--o{ REVIEWS : recebe
     TENANTS ||--o{ INTERACTIONS : registra
+    TENANTS ||--o{ ANSWER_CACHE : "reaproveita respostas"
     DOCUMENTS ||--o{ CHUNKS : "é dividido em"
 
     TENANTS {
@@ -117,6 +118,15 @@ erDiagram
         int position
         text content
         vector embedding "384 dimensões, índice HNSW"
+    }
+    ANSWER_CACHE {
+        uuid id PK
+        uuid tenant_id FK
+        text question "já anonimizada"
+        text answer
+        bool handoff
+        jsonb sources
+        vector embedding "índice HNSW; limpo quando catálogo ou LLM mudam"
     }
     LLM_CONFIGS {
         uuid tenant_id PK
@@ -187,6 +197,11 @@ sequenceDiagram
     API->>DB: busca a configuração de LLM do tenant
     Note over API: sem LLM configurado: 409
     API->>API: anonimiza CPF, e-mail, telefone, cartão
+    API->>DB: busca no cache semântico (só do tenant, só sem histórico)
+    alt pergunta equivalente já respondida (similaridade >= 0,95)
+        API->>DB: registra interação (cached)
+        API-->>Site: resposta anterior e fontes, cached = true, sem LLM
+    end
     API->>DB: busca por similaridade de cosseno (só do tenant)
     DB-->>API: trechos mais próximos com score
     alt nenhum trecho relevante
@@ -200,7 +215,7 @@ sequenceDiagram
             API->>DB: registra interação (handoff)
             API-->>Site: handoff = true
         else resposta fundamentada
-            API->>DB: registra interação (answered)
+            API->>DB: guarda no cache e registra interação (answered)
             API-->>Site: resposta e fontes
         end
     end

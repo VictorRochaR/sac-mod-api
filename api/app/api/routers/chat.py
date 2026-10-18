@@ -20,5 +20,6 @@ def chat(body: ChatRequest, key: ThrottledKeyDep, uc: Annotated[AnswerQuestion, 
     return ChatResponse(
         answer=result.answer,
         handoff=result.handoff,
-        sources=[SourceOut(filename=h.filename, content=h.chunk.content, score=h.score) for h in result.sources],
+        sources=[SourceOut(filename=s.filename, content=s.content, score=s.score) for s in result.sources],
+        cached=result.cached,
     )

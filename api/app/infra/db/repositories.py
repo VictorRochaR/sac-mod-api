@@ -1,23 +1,29 @@
+from dataclasses import asdict
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.domain.entities import (
     ApiKey,
+    CachedAnswer,
     Chunk,
     Document,
     Interaction,
     InteractionKind,
     KeyScope,
     LlmConfig,
+    OutcomeStats,
     Review,
     ReviewStatus,
     SearchHit,
+    SourceRef,
     Tenant,
 )
 from app.infra.crypto import Cipher
 from app.infra.db.models import (
+    AnswerCacheModel,
     ApiKeyModel,
     ChunkModel,
     DocumentModel,
@@ -246,6 +252,20 @@ class SqlInteractionRepository:
         )
         self._session.flush()
 
+    def summarize(self, tenant_id: UUID) -> list[OutcomeStats]:
+        rows = self._session.execute(
+            select(
+                InteractionModel.kind,
+                InteractionModel.outcome,
+                func.count(),
+                func.coalesce(func.avg(InteractionModel.latency_ms), 0),
+            )
+            .where(InteractionModel.tenant_id == tenant_id)
+            .group_by(InteractionModel.kind, InteractionModel.outcome)
+            .order_by(InteractionModel.kind, InteractionModel.outcome)
+        )
+        return [OutcomeStats(InteractionKind(kind), outcome, count, round(avg)) for kind, outcome, count, avg in rows]
+
     def list_for_tenant(
         self, tenant_id: UUID, kind: InteractionKind | None, limit: int, offset: int
     ) -> list[Interaction]:
@@ -269,6 +289,53 @@ class SqlInteractionRepository:
             )
             for r in rows
         ]
+
+
+class SqlAnswerCacheRepository:
+    def __init__(self, session: Session):
+        self._session = session
+
+    def find_similar(
+        self, tenant_id: UUID, vector: list[float], min_similarity: float, max_age_seconds: int
+    ) -> CachedAnswer | None:
+        distance = AnswerCacheModel.embedding.cosine_distance(vector)
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=max_age_seconds)
+        row = self._session.execute(
+            select(AnswerCacheModel, distance)
+            .where(AnswerCacheModel.tenant_id == tenant_id, AnswerCacheModel.created_at >= cutoff)
+            .order_by(distance)
+            .limit(1)
+        ).first()
+        if row is None or 1.0 - float(row[1]) < min_similarity:
+            return None
+        entry = row[0]
+        return CachedAnswer(
+            id=entry.id,
+            tenant_id=entry.tenant_id,
+            question=entry.question,
+            answer=entry.answer,
+            handoff=entry.handoff,
+            sources=[SourceRef(**s) for s in entry.sources],
+            created_at=entry.created_at,
+        )
+
+    def add(self, entry: CachedAnswer, vector: list[float]) -> None:
+        self._session.add(
+            AnswerCacheModel(
+                id=entry.id,
+                tenant_id=entry.tenant_id,
+                question=entry.question,
+                answer=entry.answer,
+                handoff=entry.handoff,
+                sources=[asdict(s) for s in entry.sources],
+                embedding=vector,
+                created_at=entry.created_at,
+            )
+        )
+        self._session.flush()
+
+    def clear(self, tenant_id: UUID) -> None:
+        self._session.execute(delete(AnswerCacheModel).where(AnswerCacheModel.tenant_id == tenant_id))
 
 
 def _review_columns(review: Review) -> dict:

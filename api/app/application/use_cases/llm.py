@@ -2,14 +2,17 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from uuid import UUID
 
-from app.application.ports import LlmConfigRepository
+from app.application.ports import AnswerCacheRepository, LlmConfigRepository
 from app.domain.entities import LlmConfig
 from app.domain.errors import LlmNotConfigured, NotFound
 
 
 class SetLlmConfig:
-    def __init__(self, configs: LlmConfigRepository, url_guard: Callable[[str], None]):
+    def __init__(
+        self, configs: LlmConfigRepository, cache: AnswerCacheRepository, url_guard: Callable[[str], None]
+    ):
         self._configs = configs
+        self._cache = cache
         self._url_guard = url_guard
 
     def execute(self, tenant_id: UUID, base_url: str, api_key: str, model: str) -> LlmConfig:
@@ -20,6 +23,7 @@ class SetLlmConfig:
             updated_at=datetime.now(timezone.utc),
         )
         self._configs.save(config)
+        self._cache.clear(tenant_id)  # answers were produced by the previous model
         return config
 
 

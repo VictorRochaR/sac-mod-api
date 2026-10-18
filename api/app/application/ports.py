@@ -3,11 +3,13 @@ from uuid import UUID
 
 from app.domain.entities import (
     ApiKey,
+    CachedAnswer,
     Chunk,
     Document,
     Interaction,
     InteractionKind,
     LlmConfig,
+    OutcomeStats,
     Review,
     ReviewStatus,
     SearchHit,
@@ -60,6 +62,15 @@ class InteractionRepository(Protocol):
     def list_for_tenant(
         self, tenant_id: UUID, kind: InteractionKind | None, limit: int, offset: int
     ) -> list[Interaction]: ...
+    def summarize(self, tenant_id: UUID) -> list[OutcomeStats]: ...
+
+
+class AnswerCacheRepository(Protocol):
+    def find_similar(
+        self, tenant_id: UUID, vector: list[float], min_similarity: float, max_age_seconds: int
+    ) -> CachedAnswer | None: ...
+    def add(self, entry: CachedAnswer, vector: list[float]) -> None: ...
+    def clear(self, tenant_id: UUID) -> None: ...
 
 
 class LlmClient(Protocol):

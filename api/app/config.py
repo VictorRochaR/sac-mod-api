@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     chat_history_limit: int = 6
     moderation_approve_threshold: float = 0.7
 
+    semantic_cache_enabled: bool = True
+    semantic_cache_min_similarity: float = 0.95  # cosine similarity needed to reuse a previous answer
+    semantic_cache_ttl_seconds: int = 24 * 3600
+
     cors_origins: str = ""  # comma-separated storefront origins allowed to call the API from a browser
 
     llm_timeout_seconds: float = 30.0

@@ -86,6 +86,14 @@ class ChatResponse(BaseModel):
     answer: str
     handoff: bool = Field(description="True when the catalog does not cover the question: route to a human.")
     sources: list[SourceOut]
+    cached: bool = Field(description="True when a previous, semantically equivalent answer was reused (no LLM call).")
+
+
+class OutcomeStatsOut(BaseModel):
+    kind: InteractionKind
+    outcome: str
+    count: int
+    avg_latency_ms: int
 
 
 class ReviewIn(BaseModel):
