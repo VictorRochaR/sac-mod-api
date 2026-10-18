@@ -13,4 +13,4 @@ class SearchCatalog:
 
     def execute(self, tenant_id: UUID, query: str, limit: int) -> list[SearchHit]:
         [vector] = self._embedder.embed([query])
-        return self._chunks.search(tenant_id, vector, limit)
+        return self._chunks.search(tenant_id, vector, limit, query)

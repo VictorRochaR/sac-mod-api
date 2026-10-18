@@ -1,9 +1,13 @@
+import math
+import re
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import case, delete, func, literal_column, or_, select
 from sqlalchemy.orm import Session
+
+from app.domain.ranking import reciprocal_rank_fusion
 
 from app.domain.entities import (
     ApiKey,
@@ -159,15 +163,43 @@ class SqlChunkRepository:
         )
         self._session.flush()
 
-    def search(self, tenant_id: UUID, vector: list[float], limit: int) -> list[SearchHit]:
+    def search(
+        self, tenant_id: UUID, vector: list[float], limit: int, query_text: str | None = None
+    ) -> list[SearchHit]:
         distance = ChunkModel.embedding.cosine_distance(vector)
-        rows = self._session.execute(
+        base = (
             select(ChunkModel, DocumentModel.filename, distance)
             .join(DocumentModel, DocumentModel.id == ChunkModel.document_id)
             .where(ChunkModel.tenant_id == tenant_id)
-            .order_by(distance)
-            .limit(limit)
         )
+        pool = max(limit * 3, 10)
+        semantic = self._hits(base.order_by(distance).limit(pool))
+        terms = _keyword_terms(query_text) if query_text else []
+        if not terms:
+            return semantic[:limit]
+
+        keyword = self._keyword_hits(base, tenant_id, terms, pool)
+        by_id = {h.chunk.id: h for h in [*semantic, *keyword]}
+        fused = reciprocal_rank_fusion([[h.chunk.id for h in semantic], [h.chunk.id for h in keyword]])
+        return [by_id[chunk_id] for chunk_id in fused[:limit]]
+
+    def _keyword_hits(self, base, tenant_id: UUID, terms: list[str], pool: int) -> list[SearchHit]:
+        """Keyword ranking with Portuguese stemming ("corre" matches "corrida", which a small
+        embedding model can miss), weighting each word by how rare it is in this tenant's catalog."""
+        document = func.to_tsvector(_PORTUGUESE, ChunkModel.content)
+        matches = [document.op("@@")(func.to_tsquery(_PORTUGUESE, term)) for term in terms]
+        counts = self._session.execute(
+            select(func.count(), *[func.count().filter(m) for m in matches]).where(ChunkModel.tenant_id == tenant_id)
+        ).one()
+        total, frequencies = counts[0], counts[1:]
+        # Inverse document frequency: a word in every chunk ("produto") says little, a rare one says a lot.
+        weighted = [(m, math.log(1 + (total - df + 0.5) / (df + 0.5))) for m, df in zip(matches, frequencies) if df]
+        if not weighted:
+            return []
+        score = sum(case((m, w), else_=0.0) for m, w in weighted)
+        return self._hits(base.where(or_(*[m for m, _ in weighted])).order_by(score.desc()).limit(pool))
+
+    def _hits(self, statement) -> list[SearchHit]:
         return [
             SearchHit(
                 chunk=Chunk(
@@ -180,8 +212,16 @@ class SqlChunkRepository:
                 filename=filename,
                 score=1.0 - float(dist),
             )
-            for c, filename, dist in rows
+            for c, filename, dist in self._session.execute(statement)
         ]
+
+
+_PORTUGUESE = literal_column("'portuguese'::regconfig")
+
+
+def _keyword_terms(text: str) -> list[str]:
+    """Distinct words of the question (letters and digits only, so safe for `to_tsquery`), capped."""
+    return list(dict.fromkeys(w for w in re.findall(r"\w+", text.lower()) if len(w) > 1))[:12]
 
 
 class SqlLlmConfigRepository:
@@ -323,13 +363,17 @@ class SqlAnswerCacheRepository:
         self._session = session
 
     def find_similar(
-        self, tenant_id: UUID, vector: list[float], min_similarity: float, max_age_seconds: int
+        self, tenant_id: UUID, vector: list[float], min_similarity: float, max_age_seconds: int, prompt_version: str
     ) -> CachedAnswer | None:
         distance = AnswerCacheModel.embedding.cosine_distance(vector)
         cutoff = datetime.now(timezone.utc) - timedelta(seconds=max_age_seconds)
         row = self._session.execute(
             select(AnswerCacheModel, distance)
-            .where(AnswerCacheModel.tenant_id == tenant_id, AnswerCacheModel.created_at >= cutoff)
+            .where(
+                AnswerCacheModel.tenant_id == tenant_id,
+                AnswerCacheModel.created_at >= cutoff,
+                AnswerCacheModel.prompt_version == prompt_version,
+            )
             .order_by(distance)
             .limit(1)
         ).first()
@@ -343,6 +387,7 @@ class SqlAnswerCacheRepository:
             answer=entry.answer,
             handoff=entry.handoff,
             sources=[SourceRef(**s) for s in entry.sources],
+            prompt_version=entry.prompt_version,
             created_at=entry.created_at,
         )
 
@@ -355,6 +400,7 @@ class SqlAnswerCacheRepository:
                 answer=entry.answer,
                 handoff=entry.handoff,
                 sources=[asdict(s) for s in entry.sources],
+                prompt_version=entry.prompt_version,
                 embedding=vector,
                 created_at=entry.created_at,
             )

@@ -74,13 +74,16 @@ class AnswerQuestion:
         # Follow-up turns depend on the conversation, so only stand-alone questions are cacheable.
         cacheable = policy.cache_enabled and not history
         if cacheable:
-            hit = self._cache.find_similar(tenant_id, vector, policy.cache_min_similarity, policy.cache_ttl_seconds)
+            hit = self._cache.find_similar(
+                tenant_id, vector, policy.cache_min_similarity, policy.cache_ttl_seconds, prompts.CHAT_PROMPT_VERSION
+            )
             if hit is not None:
                 result = ChatAnswer(hit.answer, hit.handoff, hit.sources, cached=True)
                 self._log(tenant_id, key_id, safe_question, result.answer, "cached", started)
                 return result
 
-        hits = [h for h in self._chunks.search(tenant_id, vector, policy.top_k) if h.score >= policy.min_relevance]
+        retrieved = self._chunks.search(tenant_id, vector, policy.top_k, safe_question)
+        hits = [h for h in retrieved if h.score >= policy.min_relevance]
         called_llm = bool(hits)
         if hits:
             safe_history = [{"role": m["role"], "content": redact(m["content"])} for m in history[-policy.history_limit :]]
@@ -103,7 +106,10 @@ class AnswerQuestion:
         # Only answers that cost an LLM call are worth caching; an empty-catalog handoff is free.
         if cacheable and called_llm:
             self._cache.add(
-                CachedAnswer(tenant_id, safe_question, result.answer, result.handoff, result.sources), vector
+                CachedAnswer(
+                    tenant_id, safe_question, result.answer, result.handoff, result.sources, prompts.CHAT_PROMPT_VERSION
+                ),
+                vector,
             )
         self._log(tenant_id, key_id, safe_question, result.answer, "handoff" if handoff else "answered", started)
         return result

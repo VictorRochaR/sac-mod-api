@@ -44,7 +44,12 @@ class DocumentRepository(Protocol):
 
 class ChunkRepository(Protocol):
     def add_many(self, chunks: list[Chunk], vectors: list[list[float]]) -> None: ...
-    def search(self, tenant_id: UUID, vector: list[float], limit: int) -> list[SearchHit]: ...
+    def search(
+        self, tenant_id: UUID, vector: list[float], limit: int, query_text: str | None = None
+    ) -> list[SearchHit]:
+        """Best chunks for a query. With `query_text`, semantic and keyword rankings are fused;
+        `score` is always the cosine similarity, so relevance thresholds mean the same either way."""
+        ...
 
 
 class LlmConfigRepository(Protocol):
@@ -78,8 +83,10 @@ class InteractionRepository(Protocol):
 
 class AnswerCacheRepository(Protocol):
     def find_similar(
-        self, tenant_id: UUID, vector: list[float], min_similarity: float, max_age_seconds: int
-    ) -> CachedAnswer | None: ...
+        self, tenant_id: UUID, vector: list[float], min_similarity: float, max_age_seconds: int, prompt_version: str
+    ) -> CachedAnswer | None:
+        """Nearest cached answer written by this prompt version; older versions are never served."""
+        ...
     def add(self, entry: CachedAnswer, vector: list[float]) -> None: ...
     def clear(self, tenant_id: UUID) -> None: ...
     def delete_older_than(self, cutoff: datetime) -> int: ...

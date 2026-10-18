@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -107,6 +107,7 @@ class AnswerCacheModel(Base):
     answer: Mapped[str] = mapped_column(Text)
     handoff: Mapped[bool] = mapped_column(Boolean)
     sources: Mapped[list] = mapped_column(JSONB)
+    prompt_version: Mapped[str] = mapped_column(String(16), server_default="")
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
@@ -120,6 +121,8 @@ class ChunkModel(Base):
             postgresql_using="hnsw",
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
+        # Keyword half of the hybrid search; the query must use this same expression to hit the index.
+        Index("ix_chunks_fts", text("to_tsvector('portuguese'::regconfig, content)"), postgresql_using="gin"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)

@@ -97,6 +97,7 @@ class CachedAnswer:
     answer: str
     handoff: bool
     sources: list[SourceRef]
+    prompt_version: str = ""
     id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=_now)
 

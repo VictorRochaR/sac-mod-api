@@ -202,8 +202,8 @@ sequenceDiagram
         API->>DB: registra interação (cached)
         API-->>Site: resposta anterior e fontes, cached = true, sem LLM
     end
-    API->>DB: busca por similaridade de cosseno (só do tenant)
-    DB-->>API: trechos mais próximos com score
+    API->>DB: busca híbrida do tenant: similaridade de cosseno + palavras com raiz em português, fundidas por RRF
+    DB-->>API: trechos mais relevantes com score de cosseno
     alt nenhum trecho relevante
         API->>DB: registra interação (handoff)
         API-->>Site: handoff = true, sem chamar o LLM

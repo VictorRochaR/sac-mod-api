@@ -1,3 +1,5 @@
+from sqlalchemy import text
+
 from tests.test_llm_flows import LLM_BODY, configure_llm, public_headers, upload_catalog
 
 QUESTION = "qual o preco da mochila urbana?"
@@ -89,6 +91,51 @@ def test_cache_is_cleared_when_the_catalog_or_llm_changes(client, llm, make_tena
 
     client.put("/v1/llm", headers=t["headers"], json={**LLM_BODY, "model": "outro-modelo"})
     assert ask(client, t["headers"])["cached"] is False
+
+
+def test_changing_the_prompt_version_invalidates_cached_answers(client, llm, make_tenant, monkeypatch):
+    """A wrong answer produced by an old prompt must not outlive the fix for the cache TTL."""
+    from app.application import prompts
+
+    t = setup(client, llm, make_tenant)
+    llm.reply = "SEM_RESPOSTA"  # what a too-strict prompt used to produce
+    assert ask(client, t["headers"])["handoff"] is True
+    assert ask(client, t["headers"])["cached"] is True
+
+    monkeypatch.setattr(prompts, "CHAT_PROMPT_VERSION", "next")
+    llm.reply = "A Mochila Urbana custa R$ 189,00."
+    fixed = ask(client, t["headers"])
+
+    assert fixed["cached"] is False and fixed["handoff"] is False
+    assert ask(client, t["headers"])["cached"] is True  # the new answer is cached under the new version
+
+
+def test_schema_upgrade_adds_missing_cache_column_to_an_existing_database(settings):
+    from app.infra.db.session import build_engine, create_schema
+
+    engine = build_engine(settings.database_url)
+    create_schema(engine)
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE answer_cache DROP COLUMN prompt_version"))  # a database from before the column
+
+    create_schema(engine)
+    create_schema(engine)  # idempotent
+
+    with engine.connect() as conn:
+        columns = {r[0] for r in conn.execute(text(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'answer_cache'"))}
+    engine.dispose()
+    assert "prompt_version" in columns
+
+
+def test_chat_prompt_allows_recommendations_but_keeps_the_no_invention_rule(client, llm, make_tenant):
+    t = setup(client, llm, make_tenant)
+    ask(client, t["headers"], "qual a melhor mochila para ir ao trabalho?")
+
+    system = llm.calls[0]["messages"][0]["content"]
+    assert "recomendação" in system and "SOMENTE" in system
+    assert "<contexto>" in llm.calls[0]["messages"][-1]["content"]
+    assert "Mochila Urbana" in llm.calls[0]["messages"][-1]["content"]  # the relevant product reaches the model
 
 
 def test_cache_never_crosses_tenants(client, llm, make_tenant):

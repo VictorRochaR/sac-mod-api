@@ -15,7 +15,8 @@ The API is the product; admin panels and storefronts are just clients of it.
 | `POST /v1/chat`: RAG answer, grounded prompt, human handoff, PII redaction, retry on provider hiccups | done |
 | `POST /v1/reviews`: LLM moderation, human review queue, public listing of approved only | done |
 | Interaction log + summary, per-key rate limit | done |
-| Semantic answer cache (per tenant, cleared on catalog/LLM change) | done |
+| Hybrid retrieval: embeddings + Portuguese keyword search (stemming, IDF-weighted), fused with RRF | done |
+| Semantic answer cache (per tenant, cleared on catalog/LLM change, versioned by prompt) | done |
 | LGPD: erasure routes, retention purge, tenant offboarding, security review ([docs/lgpd-e-seguranca.md](docs/lgpd-e-seguranca.md)) | done |
 | Diagrams ([docs/diagramas.md](docs/diagramas.md)) | done |
 | Load tests and horizontal-scaling validation ([docs/teste-de-carga.md](docs/teste-de-carga.md)) | done |
@@ -125,6 +126,10 @@ covers cross-tenant isolation.
 
 ## Known tuning items
 
+- Changing the chat prompt or the retrieval strategy? Bump `CHAT_PROMPT_VERSION` in `application/prompts.py`:
+  cached answers from older versions are then ignored instead of surviving for the cache TTL.
+- Keyword matches follow Portuguese word roots, so "corre" also matches "corridos" in a returns policy. The LLM ignores
+  irrelevant context, but a larger embedding model or a re-ranker would tighten retrieval further.
 - Free LLM tiers have small per-model daily quotas (Gemini's free tier allowed 20 requests/day on some models at the
   time of testing). When one runs out, `/v1/chat` and `/v1/reviews` answer `503` with `Retry-After` and a message saying
   when it resets, without retrying. Quotas are per model, so switching the model with `PUT /v1/llm` (for example to a

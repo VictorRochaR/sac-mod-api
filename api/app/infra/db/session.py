@@ -29,3 +29,14 @@ def create_schema(engine: Engine) -> None:
         conn.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": _SCHEMA_LOCK_ID})
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         Base.metadata.create_all(conn)
+        # create_all never alters existing tables. Until Alembic replaces it, columns added after the
+        # first release are applied here, idempotently, so an existing database keeps working.
+        conn.execute(
+            text("ALTER TABLE answer_cache ADD COLUMN IF NOT EXISTS prompt_version VARCHAR(16) NOT NULL DEFAULT ''")
+        )
+        conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_chunks_fts ON chunks "
+                "USING gin (to_tsvector('portuguese'::regconfig, content))"
+            )
+        )
