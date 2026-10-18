@@ -16,6 +16,7 @@ from app.domain.entities import (
     ReviewStatus,
     SearchHit,
     Tenant,
+    TextBlock,
 )
 
 
@@ -119,7 +120,7 @@ class Embedder(Protocol):
 
 
 class DocumentParser(Protocol):
-    def parse(self, filename: str, data: bytes) -> list[str]:
+    def parse(self, filename: str, data: bytes) -> list[TextBlock]:
         """Return the file's text as independent blocks (a table row, a PDF page, a whole text file).
 
         Blocks are chunked separately, so a chunk never mixes content from two blocks.

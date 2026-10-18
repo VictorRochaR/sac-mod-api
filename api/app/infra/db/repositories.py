@@ -159,6 +159,8 @@ class SqlChunkRepository:
                 document_id=c.document_id,
                 position=c.position,
                 content=c.content,
+                title=c.title,
+                url=c.url,
                 embedding=vector,
             )
             for c, vector in zip(chunks, vectors, strict=True)
@@ -210,6 +212,8 @@ class SqlChunkRepository:
                     document_id=c.document_id,
                     position=c.position,
                     content=c.content,
+                    title=c.title,
+                    url=c.url,
                 ),
                 filename=filename,
                 score=1.0 - float(dist),

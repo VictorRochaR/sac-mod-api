@@ -40,13 +40,13 @@ class IngestDocument:
             raise PayloadTooLarge(f"file exceeds {self._max_bytes} bytes")
 
         pieces = [
-            piece
+            (piece, block)
             for block in self._parser.parse(filename, data)
-            for piece in chunk_text(block, self._chunk_size, self._chunk_overlap)
+            for piece in chunk_text(block.text, self._chunk_size, self._chunk_overlap)
         ]
         if not pieces:
             raise EmptyDocument("no text could be extracted from the file")
-        vectors = self._embedder.embed(pieces)
+        vectors = self._embedder.embed([piece for piece, _ in pieces])
 
         previous = self._documents.get_by_filename(tenant_id, filename)
         if previous is not None:
@@ -58,8 +58,15 @@ class IngestDocument:
         self._documents.add(document)
         self._chunks.add_many(
             [
-                Chunk(tenant_id=tenant_id, document_id=document.id, position=i, content=text)
-                for i, text in enumerate(pieces)
+                Chunk(
+                    tenant_id=tenant_id,
+                    document_id=document.id,
+                    position=i,
+                    content=text,
+                    title=block.title,
+                    url=block.url,
+                )
+                for i, (text, block) in enumerate(pieces)
             ],
             vectors,
         )

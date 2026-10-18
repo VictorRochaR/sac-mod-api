@@ -34,6 +34,8 @@ def create_schema(engine: Engine) -> None:
         conn.execute(
             text("ALTER TABLE answer_cache ADD COLUMN IF NOT EXISTS prompt_version VARCHAR(16) NOT NULL DEFAULT ''")
         )
+        conn.execute(text("ALTER TABLE chunks ADD COLUMN IF NOT EXISTS title VARCHAR(300)"))
+        conn.execute(text("ALTER TABLE chunks ADD COLUMN IF NOT EXISTS url VARCHAR(2000)"))
         conn.execute(
             text(
                 "CREATE INDEX IF NOT EXISTS ix_chunks_fts ON chunks "

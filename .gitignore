@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 .env
 demo/config.local.js
+.coverage
+.pytest_cache/

@@ -139,4 +139,6 @@ class ChunkModel(Base):
     document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
     position: Mapped[int] = mapped_column(Integer)
     content: Mapped[str] = mapped_column(Text)
+    title: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    url: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))

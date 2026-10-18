@@ -53,6 +53,8 @@ def search(body: SearchRequest, key: AdminKeyDep, uc: Annotated[SearchCatalog, D
             position=h.chunk.position,
             content=h.chunk.content,
             score=h.score,
+            title=h.chunk.title,
+            url=h.chunk.url,
         )
         for h in uc.execute(key.tenant_id, body.query, body.limit)
     ]

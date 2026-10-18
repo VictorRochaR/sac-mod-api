@@ -1,5 +1,5 @@
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from app.application import prompts
@@ -13,8 +13,9 @@ from app.application.ports import (
     Transaction,
 )
 from app.application.use_cases.llm import require_llm_config
-from app.domain.entities import CachedAnswer, Interaction, InteractionKind, SourceRef
+from app.domain.entities import CachedAnswer, Interaction, InteractionKind, ProductLink, SourceRef
 from app.domain.errors import LlmUnavailable
+from app.domain.links import recommended_links
 from app.domain.pii import redact
 
 
@@ -24,6 +25,7 @@ class ChatAnswer:
     handoff: bool
     sources: list[SourceRef]
     cached: bool = False
+    links: list[ProductLink] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -83,7 +85,9 @@ class AnswerQuestion:
                 tenant_id, vector, policy.cache_min_similarity, policy.cache_ttl_seconds, prompts.CHAT_PROMPT_VERSION
             )
             if hit is not None:
-                result = ChatAnswer(hit.answer, hit.handoff, hit.sources, cached=True)
+                result = ChatAnswer(
+                    hit.answer, hit.handoff, hit.sources, cached=True, links=recommended_links(hit.answer, hit.sources)
+                )
                 self._log(tenant_id, key_id, safe_question, result.answer, "cached", started)
                 return result
 
@@ -102,10 +106,12 @@ class AnswerQuestion:
             answer = prompts.NO_ANSWER_MARKER
 
         handoff = prompts.NO_ANSWER_MARKER in answer
+        sources = [] if handoff else [SourceRef(h.filename, h.chunk.content, h.score, h.chunk.title, h.chunk.url) for h in hits]
         result = ChatAnswer(
             answer=prompts.HANDOFF_MESSAGE if handoff else answer,
             handoff=handoff,
-            sources=[] if handoff else [SourceRef(h.filename, h.chunk.content, h.score) for h in hits],
+            sources=sources,
+            links=recommended_links(answer, sources),
         )
         # Only answers that cost an LLM call are worth caching; an empty-catalog handoff is free.
         if cacheable and called_llm:

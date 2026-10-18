@@ -38,7 +38,8 @@
   .muted { color: var(--muted); }
   .small { font-size: 13px; }
   button, .btn { font: inherit; font-weight: 600; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 7px 14px; cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.primary, .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn { display: inline-block; text-decoration: none; font-size: 13px; padding: 5px 12px; }
   button.danger { color: var(--bad); }
   button:disabled { opacity: .55; cursor: default; }
   input, textarea, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; }
@@ -179,7 +180,14 @@
 
   <div class="card">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Fila de moderação</h2><button id="refresh">Atualizar painel</button></div>
-    <p class="muted small">Avaliações que o classificador não aprovou com segurança ficam aqui até uma pessoa decidir.</p>
+    <p class="muted small">Avaliações que o classificador não aprovou com segurança ficam aqui até uma pessoa decidir. Spam, ameaças e ofensas são sempre retidos.</p>
+    <div class="row" style="margin-bottom:10px">
+      <label for="strictness" style="margin:0">Rigor com palavrões:</label>
+      <select id="strictness" style="width:auto">
+        <option value="strict">Rigoroso: reter para revisão</option>
+        <option value="lenient">Flexível: publicar se não atacar ninguém</option>
+      </select><span id="strict-note" class="muted small"></span>
+    </div>
     <div id="pending"></div>
   </div>
 
@@ -303,6 +311,9 @@ async function ask(question) {
     const box = h("div", {}, meta);
     if (r.sources.length) box.append(h("details", { class: "sources" }, h("summary", {}, `Fontes (${r.sources.length})`),
       r.sources.map(s => h("p", {}, `${s.filename} · relevância ${s.score.toFixed(2)} — ${s.content.slice(0, 220)}${s.content.length > 220 ? "…" : ""}`))));
+    const links = (r.links || []).filter(l => /^https?:\/\//i.test(l.url)); // the page only follows http(s) links
+    if (links.length) box.append(h("div", { class: "actions" }, links.map(l =>
+      h("a", { class: "btn primary", href: l.url, target: "_blank", rel: "noopener noreferrer" }, `Ver ${l.title}`))));
     if (r.handoff) box.append(h("div", { class: "actions" }, h("button", { onclick: e => {
       e.target.disabled = true; addMsg("bot", "Pronto! Um atendente humano foi avisado e continuará esta conversa (simulação da demonstração)."); } }, "Falar com um atendente")));
     const m = addMsg("bot" + (r.handoff ? " handoff" : ""), r.answer, box);
@@ -385,6 +396,15 @@ $("#llm-form").onsubmit = async e => {
   catch (err) { notice(note, "bad", `Falhou: ${err.message}`); }
 };
 
+async function loadStrictness() {
+  try { $("#strictness").value = (await asAdmin("/v1/moderation")).strictness; } catch { /* no admin key yet */ }
+}
+$("#strictness").onchange = async e => {
+  const note = $("#strict-note");
+  try { await asAdmin("/v1/moderation", { method: "PUT", body: { strictness: e.target.value } }); note.textContent = "salvo ✔"; }
+  catch (err) { note.textContent = `falhou: ${err.message}`; }
+};
+
 async function loadPending() {
   const box = clear($("#pending"));
   try {
@@ -420,7 +440,7 @@ async function loadActivity() {
         h("td", {}, i.input_text.slice(0, 90) + (i.input_text.length > 90 ? "…" : ""))))) : h("p", { class: "muted" }, "Sem interações ainda."));
   } catch { noKey(sum); }
 }
-function loadPanel() { loadDocs(); loadLlm(); loadPending(); loadActivity(); }
+function loadPanel() { loadDocs(); loadLlm(); loadStrictness(); loadPending(); loadActivity(); }
 $("#refresh").onclick = loadPanel;
 
 /* ---------- connection dialog ---------- */

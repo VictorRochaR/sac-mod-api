@@ -9,7 +9,17 @@ from app.domain.errors import UnsupportedFormat
 from app.infra.embeddings import FastEmbedEmbedder, HashingEmbedder
 from app.infra.parsers import FileDocumentParser
 
-parser = FileDocumentParser()
+block_parser = FileDocumentParser()
+
+
+class _TextOnly:
+    """Most tests only care about each block's text; test_links.py covers titles and URLs."""
+
+    def parse(self, filename: str, data: bytes) -> list[str]:
+        return [block.text for block in block_parser.parse(filename, data)]
+
+
+parser = _TextOnly()
 
 
 def minimal_pdf(*page_texts: str) -> bytes:

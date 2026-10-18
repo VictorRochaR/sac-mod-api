@@ -117,6 +117,8 @@ erDiagram
         uuid document_id FK
         int position
         text content
+        string title "nome do produto, quando o arquivo tem"
+        string url "link do produto, só http ou https"
         vector embedding "384 dimensões, índice HNSW"
     }
     ANSWER_CACHE {
@@ -216,7 +218,7 @@ sequenceDiagram
             API-->>Site: handoff = true
         else resposta fundamentada
             API->>DB: guarda no cache e registra interação (answered)
-            API-->>Site: resposta e fontes
+            API-->>Site: resposta, fontes e links dos produtos citados
         end
     end
     Site-->>Cli: mostra a resposta ou oferece atendente humano
@@ -234,12 +236,16 @@ sequenceDiagram
 
     Cli->>API: envia avaliação (chave public)
     API->>API: autentica e aplica rate limit
-    API->>LLM: classifica (ok, toxic, harassment, prejudice, spam, other)
-    LLM-->>API: JSON com categoria, confiança e motivo
-    alt categoria ok e confiança >= limiar
-        API->>DB: grava com status approved
-    else violação, incerteza ou resposta ilegível
-        API->>DB: grava com status pending_review
+    alt rigor strict e a lista local de palavrões encontra um termo
+        API->>DB: grava com status pending_review, sem chamar o LLM
+    else
+        API->>LLM: classifica (ok, profanity, toxic, harassment, prejudice, spam, other)
+        LLM-->>API: JSON com categoria, confiança e motivo
+        alt categoria publicável no rigor do tenant e confiança >= limiar
+            API->>DB: grava com status approved
+        else violação, incerteza ou resposta ilegível
+            API->>DB: grava com status pending_review
+        end
     end
     API-->>Cli: 201 com o status
     Note over Cli,DB: a chave public só lista avaliações approved

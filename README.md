@@ -15,6 +15,7 @@ The API is the product; admin panels and storefronts are just clients of it.
 | `POST /v1/chat`: RAG answer, grounded prompt, human handoff, PII redaction, retry on provider hiccups | done |
 | `POST /v1/reviews`: LLM moderation, human review queue, public listing of approved only | done |
 | Interaction log + summary, per-key rate limit | done |
+| Product links in chat answers; per-tenant moderation strictness (profanity policy) | done |
 | Hybrid retrieval: embeddings + Portuguese keyword search (stemming, IDF-weighted), fused with RRF | done |
 | Semantic answer cache (per tenant, cleared on catalog/LLM change, versioned by prompt) | done |
 | LGPD: erasure routes, retention purge, tenant offboarding, security review ([docs/lgpd-e-seguranca.md](docs/lgpd-e-seguranca.md)) | done |
@@ -80,6 +81,17 @@ multilingual model: paraphrases score 0.96-0.99, a different question about the 
 are answered from the cache with `cached: true` and no LLM call; `GET /v1/interactions/summary`
 shows how many calls it saved.
 
+**Product links.** If the catalog file has a name column (`nome`, `name`, `produto`...) and a link column (`link`, `url`,
+`link_produto`, `pagina`...), `/v1/chat` returns `links: [{title, url}]` for the products the answer actually names, so the
+storefront can render a "Ver produto" button. Links come from the catalog, never from the model; the model is told not to
+write URLs and the URL is kept out of the prompt and the embeddings; only absolute `http(s)` links are accepted. A product
+the answer does not mention gets no link, and a handoff has none.
+
+**Moderation strictness.** `GET/PUT /v1/moderation` (admin) sets how profanity is treated: `strict` (default) holds a
+review that contains it for human review, `lenient` publishes it when it attacks nobody. Spam, threats, insults and
+prejudice are held either way. The model only labels the review; the policy is applied in code, and in strict mode a local
+word list (accent, leetspeak and repeated-letter tolerant, whole words only) holds known profanity without calling the LLM.
+
 `/v1/chat` answers `handoff: true` (without spending LLM tokens when nothing relevant was
 retrieved) whenever the catalog does not cover the question, so the storefront can offer a human.
 Reviews are published only when the model says `ok` with confidence >= `MODERATION_APPROVE_THRESHOLD`;
@@ -102,9 +114,11 @@ python3 -m http.server 5180 --directory demo          # then open http://localho
 without it the page asks for the API URL and keys in the connection dialog. The API needs `CORS_ORIGINS` to include
 the page origin, which the script sets.
 
-| Storefront | Chat with cache hit and sources | Back-office |
+| Storefront | Chat: cache hit, sources and product link | Moderation queue and strictness |
 |---|---|---|
-| ![loja](docs/demo/loja.png) | ![chat](docs/demo/chat-cache.png) | ![painel](docs/demo/painel.png) |
+| ![loja](docs/demo/loja.png) | ![chat](docs/demo/chat-link.png) | ![moderacao](docs/demo/moderacao.png) |
+
+![painel](docs/demo/painel.png)
 
 ## License
 

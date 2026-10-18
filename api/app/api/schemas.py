@@ -80,12 +80,22 @@ class SourceOut(BaseModel):
     filename: str
     content: str
     score: float
+    title: str | None = None
+    url: str | None = None
+
+
+class LinkOut(BaseModel):
+    title: str
+    url: str
 
 
 class ChatResponse(BaseModel):
     answer: str
     handoff: bool = Field(description="True when the catalog does not cover the question: route to a human.")
     sources: list[SourceOut]
+    links: list[LinkOut] = Field(
+        description="Pages of the products the answer names, taken from the catalog's link column. Empty when none."
+    )
     cached: bool = Field(description="True when a previous, semantically equivalent answer was reused (no LLM call).")
 
 
@@ -163,3 +173,5 @@ class SearchHitOut(BaseModel):
     position: int
     content: str
     score: float
+    title: str | None = None
+    url: str | None = None

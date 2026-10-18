@@ -94,7 +94,7 @@ def test_keyword_terms_are_safe_for_postgres_syntax():
 
 GENERIC_CATALOG = (
     "nome,descricao\n"
-    "Tenis Corrida Veloz,Tenis leve para corrida de rua\n"
+    "Tenis Corrida Veloz,Produto leve para corrida de rua\n"
     "Camiseta Azul,Produto de algodao macio\n"
     "Camiseta Preta,Produto de algodao macio\n"
     "Boné Verde,Produto de algodao ajustavel\n"
@@ -103,16 +103,16 @@ GENERIC_CATALOG = (
 
 
 def test_common_words_weigh_less_than_rare_ones(client, make_tenant):
-    """Every row says "produto"; only one is about running. The rare word must lift it to the top.
+    """Every row says "produto"; only one is about running. The rare word must lift it into the results.
 
-    (The test embedder compares single words, so it also likes "produto" and ties the fusion;
-    the real model does not, which the live check in the docs covers. Top-2 is what must hold.)"""
+    Rank fusion bounds the worst case: even if the test embedder ranks it last, the keyword side
+    ranks it first, so at most two of the other four rows can outscore it and the top 3 must contain it."""
     t = make_tenant()
     r = client.post(
         "/v1/documents", headers=t["headers"], files={"file": ("g.csv", io.BytesIO(GENERIC_CATALOG.encode()), "text/csv")}
     )
     assert r.status_code == 201
 
-    hits = search(client, t["headers"], "qual produto serve para quem corre", limit=2)
+    hits = search(client, t["headers"], "qual produto serve para quem corre", limit=3)
 
     assert any("Tenis Corrida Veloz" in h["content"] for h in hits)

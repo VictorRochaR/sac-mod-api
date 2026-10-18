@@ -1,11 +1,11 @@
-nome,categoria,descricao,preco,prazo_entrega,garantia
-Mochila Urbana,Mochilas,"Mochila impermeável de 22 litros com compartimento acolchoado para notebook de até 15,6 polegadas, três bolsos externos e alças ergonômicas. Disponível em preto e cinza.",R$ 189.00,3 dias úteis,12 meses
-Tênis Corrida Veloz,Calçados,"Tênis leve de 260 gramas para corrida de rua, com amortecedor em espuma e solado antiderrapante. Numeração de 37 a 45.",R$ 299.90,5 dias úteis,6 meses
-Garrafa Térmica 500ml,Acessórios,"Garrafa de aço inox com parede dupla que mantém bebidas geladas por 24 horas ou quentes por 12 horas. Tampa antivazamento, sem BPA.",R$ 79.90,2 dias úteis,12 meses
-Camiseta Dry Fit,Vestuário,"Camiseta esportiva de secagem rápida com proteção UV 50+. Tamanhos P ao GG, nas cores azul, preto e branco.",R$ 59.90,4 dias úteis,3 meses
-Fone Bluetooth Sport,Eletrônicos,"Fone de ouvido sem fio com resistência a suor e respingos (IPX5), bateria de 8 horas e estojo de recarga que estende para 24 horas.",R$ 149.90,3 dias úteis,12 meses
-Relógio Esportivo Pulse,Eletrônicos,"Relógio esportivo com monitor de batimentos cardíacos, GPS integrado e resistência à água até 50 metros. Bateria de até 7 dias.",R$ 399.00,5 dias úteis,12 meses
-Carteira Slim Couro,Acessórios,"Carteira fina de couro legítimo com seis compartimentos para cartões e proteção contra clonagem RFID.",R$ 89.90,3 dias úteis,6 meses
-Boné Aba Curva,Vestuário,"Boné de algodão com aba curva e ajuste traseiro. Tamanho único, nas cores preto, azul-marinho e verde.",R$ 49.90,4 dias úteis,3 meses
-Jaqueta Corta-Vento,Vestuário,"Jaqueta leve corta-vento com capuz embutido, impermeável e dobrável em bolsa própria. Tamanhos P ao GG.",R$ 259.90,5 dias úteis,6 meses
-Caneca Térmica 350ml,Acessórios,"Caneca de aço inox com tampa deslizante que mantém o café quente por 6 horas. Cabe em porta-copos de carro.",R$ 45.00,2 dias úteis,6 meses
+nome,categoria,descricao,preco,prazo_entrega,garantia,link
+Mochila Urbana,Mochilas,"Mochila impermeável de 22 litros com compartimento acolchoado para notebook de até 15,6 polegadas, três bolsos externos e alças ergonômicas. Disponível em preto e cinza.",R$ 189.00,3 dias úteis,12 meses,https://example.com/loja/mochila-urbana
+Tênis Corrida Veloz,Calçados,"Tênis leve de 260 gramas para corrida de rua, com amortecedor em espuma e solado antiderrapante. Numeração de 37 a 45.",R$ 299.90,5 dias úteis,6 meses,https://example.com/loja/tenis-corrida-veloz
+Garrafa Térmica 500ml,Acessórios,"Garrafa de aço inox com parede dupla que mantém bebidas geladas por 24 horas ou quentes por 12 horas. Tampa antivazamento, sem BPA.",R$ 79.90,2 dias úteis,12 meses,https://example.com/loja/garrafa-termica-500ml
+Camiseta Dry Fit,Vestuário,"Camiseta esportiva de secagem rápida com proteção UV 50+. Tamanhos P ao GG, nas cores azul, preto e branco.",R$ 59.90,4 dias úteis,3 meses,https://example.com/loja/camiseta-dry-fit
+Fone Bluetooth Sport,Eletrônicos,"Fone de ouvido sem fio com resistência a suor e respingos (IPX5), bateria de 8 horas e estojo de recarga que estende para 24 horas.",R$ 149.90,3 dias úteis,12 meses,https://example.com/loja/fone-bluetooth-sport
+Relógio Esportivo Pulse,Eletrônicos,"Relógio esportivo com monitor de batimentos cardíacos, GPS integrado e resistência à água até 50 metros. Bateria de até 7 dias.",R$ 399.00,5 dias úteis,12 meses,https://example.com/loja/relogio-esportivo-pulse
+Carteira Slim Couro,Acessórios,"Carteira fina de couro legítimo com seis compartimentos para cartões e proteção contra clonagem RFID.",R$ 89.90,3 dias úteis,6 meses,https://example.com/loja/carteira-slim-couro
+Boné Aba Curva,Vestuário,"Boné de algodão com aba curva e ajuste traseiro. Tamanho único, nas cores preto, azul-marinho e verde.",R$ 49.90,4 dias úteis,3 meses,https://example.com/loja/bone-aba-curva
+Jaqueta Corta-Vento,Vestuário,"Jaqueta leve corta-vento com capuz embutido, impermeável e dobrável em bolsa própria. Tamanhos P ao GG.",R$ 259.90,5 dias úteis,6 meses,https://example.com/loja/jaqueta-corta-vento
+Caneca Térmica 350ml,Acessórios,"Caneca de aço inox com tampa deslizante que mantém o café quente por 6 horas. Cabe em porta-copos de carro.",R$ 45.00,2 dias úteis,6 meses,https://example.com/loja/caneca-termica-350ml

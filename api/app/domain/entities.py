@@ -68,12 +68,26 @@ class Document:
     created_at: datetime = field(default_factory=_now)
 
 
+@dataclass(frozen=True)
+class TextBlock:
+    """An independent piece of a catalog file (a table row, a PDF page, a whole text).
+
+    `title` and `url` come from the row's name and link columns, when the file has them.
+    """
+
+    text: str
+    title: str | None = None
+    url: str | None = None
+
+
 @dataclass
 class Chunk:
     tenant_id: UUID
     document_id: UUID
     position: int
     content: str
+    title: str | None = None
+    url: str | None = None
     id: UUID = field(default_factory=uuid4)
 
 
@@ -99,6 +113,14 @@ class SourceRef:
     filename: str
     content: str
     score: float
+    title: str | None = None
+    url: str | None = None
+
+
+@dataclass(frozen=True)
+class ProductLink:
+    title: str
+    url: str
 
 
 @dataclass

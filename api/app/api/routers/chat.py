@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.deps import ThrottledKeyDep
 from app.api.providers import answer_question_uc
-from app.api.schemas import ChatRequest, ChatResponse, SourceOut
+from app.api.schemas import ChatRequest, ChatResponse, LinkOut, SourceOut
 from app.application.use_cases.chat import AnswerQuestion
 
 router = APIRouter(prefix="/v1", tags=["chat"])
@@ -21,6 +21,7 @@ def chat(body: ChatRequest, key: ThrottledKeyDep, uc: Annotated[AnswerQuestion, 
     return ChatResponse(
         answer=result.answer,
         handoff=result.handoff,
-        sources=[SourceOut(filename=s.filename, content=s.content, score=s.score) for s in result.sources],
+        sources=[SourceOut(**vars(s)) for s in result.sources],
+        links=[LinkOut(title=link.title, url=link.url) for link in result.links],
         cached=result.cached,
     )
