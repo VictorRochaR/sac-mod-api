@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demonstração SAC Headless</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --ink: #1d2327; --muted: #667075; --line: #e3e1da;
+    --accent: #0f766e; --accent-ink: #ffffff; --accent-soft: #d9efec;
+    --warn: #b45309; --warn-soft: #fdf0d8; --bad: #b42318; --bad-soft: #fde4e1; --ok: #15803d; --ok-soft: #dcf3e3;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14181a; --card: #1c2225; --ink: #eceff0; --muted: #98a3a8; --line: #2e373b;
+      --accent: #2dd4bf; --accent-ink: #062b27; --accent-soft: #123c38;
+      --warn: #fbbf24; --warn-soft: #3a2d10; --bad: #f87171; --bad-soft: #401a17; --ok: #4ade80; --ok-soft: #12351f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .topbar { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); }
+  .topbar-in { max-width: 1080px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .brand { font-weight: 700; letter-spacing: -.01em; }
+  .brand small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+  .tabs { display: flex; gap: 4px; margin-left: auto; }
+  .tab { border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+  .tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+  .pill { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: var(--ok-soft); color: var(--ok); }
+  .pill.off { background: var(--bad-soft); color: var(--bad); }
+  main { max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px; }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  h3 { font-size: 15px; margin: 0 0 8px; }
+  .grid { display: grid; gap: 16px; }
+  .cols { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  button, .btn { font: inherit; font-weight: 600; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 7px 14px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .55; cursor: default; }
+  input, textarea, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; }
+  textarea { resize: vertical; min-height: 80px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+  /* product */
+  .product { display: grid; grid-template-columns: 180px 1fr; gap: 20px; align-items: center; }
+  @media (max-width: 560px) { .product { grid-template-columns: 1fr; } }
+  .product svg { width: 100%; height: auto; background: var(--accent-soft); border-radius: var(--radius); }
+  .price { font-size: 26px; font-weight: 700; margin: 4px 0; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .tag { font-size: 12px; padding: 2px 9px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+  /* chat */
+  .chat { display: flex; flex-direction: column; height: 600px; }
+  .msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 10px; }
+  .msg { max-width: 88%; padding: 9px 13px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 4px; }
+  .msg.bot { align-self: flex-start; background: var(--bg); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .msg.bot.handoff { background: var(--warn-soft); border-color: transparent; }
+  .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 12px; }
+  .badge { padding: 1px 8px; border-radius: 99px; background: var(--line); color: var(--muted); }
+  .badge.cache { background: var(--ok-soft); color: var(--ok); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.bad { background: var(--bad-soft); color: var(--bad); }
+  .badge.ok { background: var(--ok-soft); color: var(--ok); }
+  details.sources { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  details.sources p { margin: 4px 0; padding: 6px 8px; background: var(--card); border-radius: 6px; border: 1px solid var(--line); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+  .chip { font-size: 12.5px; font-weight: 500; padding: 4px 10px; border-radius: 99px; }
+  .composer { display: flex; gap: 8px; }
+  .typing { color: var(--muted); font-style: italic; }
+  /* reviews */
+  .review { padding: 12px 0; border-top: 1px solid var(--line); }
+  .review:first-child { border-top: 0; }
+  .stars { color: #d99a06; letter-spacing: 2px; }
+  .rate { display: flex; gap: 4px; }
+  .rate button { padding: 2px 8px; font-size: 18px; color: var(--muted); }
+  .rate button.on { color: #d99a06; }
+  .notice { padding: 10px 12px; border-radius: 8px; margin-top: 10px; font-size: 14px; }
+  .notice.ok { background: var(--ok-soft); color: var(--ok); }
+  .notice.warn { background: var(--warn-soft); color: var(--warn); }
+  .notice.bad { background: var(--bad-soft); color: var(--bad); }
+  /* admin */
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .actions { display: flex; gap: 6px; margin-top: 8px; }
+  .stat { font-size: 13.5px; background: var(--accent-soft); color: var(--accent); padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; }
+  dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--ink); max-width: 460px; width: 92%; padding: 20px; }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-in">
+  <div class="brand">Loja Demo <small>cliente de demonstração da API SAC Headless</small></div>
+  <span id="status" class="pill off">desconectado</span>
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-loja" aria-selected="true">Loja (cliente)</button>
+    <button class="tab" role="tab" id="tab-painel" aria-selected="false">Painel (lojista)</button>
+    <button class="tab" id="open-config" title="Conexão com a API">⚙ Conexão</button>
+  </nav>
+</div></header>
+
+<main>
+<!-- ================= LOJA ================= -->
+<section id="view-loja" class="grid">
+  <div class="card product">
+    <svg viewBox="0 0 180 200" role="img" aria-label="Mochila">
+      <rect x="40" y="40" width="100" height="140" rx="30" fill="#0f766e"/>
+      <rect x="62" y="22" width="56" height="30" rx="14" fill="none" stroke="#0b5a54" stroke-width="8"/>
+      <rect x="55" y="105" width="70" height="46" rx="12" fill="#14958b"/>
+      <rect x="62" y="70" width="56" height="8" rx="4" fill="#0b5a54"/>
+    </svg>
+    <div>
+      <div class="muted small">Mochilas</div>
+      <h2 id="product-name" style="margin:0">Mochila Urbana</h2>
+      <div class="price">R$ 189,00</div>
+      <p class="muted" style="margin:0">Mochila impermeável de 22 litros com compartimento acolchoado para notebook, três bolsos externos e alças ergonômicas.</p>
+      <div class="tags"><span class="tag">Entrega em 3 dias úteis</span><span class="tag">Garantia de 12 meses</span></div>
+    </div>
+  </div>
+
+  <div class="grid cols">
+    <div class="card chat">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Pergunte ao assistente</h2><button id="chat-reset" class="small">Nova conversa</button></div>
+      <div id="msgs" class="msgs" aria-live="polite"></div>
+      <div id="chips" class="chips"></div>
+      <form id="chat-form" class="composer">
+        <input id="chat-input" placeholder="Digite sua dúvida sobre produtos, prazos ou trocas…" autocomplete="off" maxlength="2000">
+        <button class="primary" id="chat-send">Enviar</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Avaliações</h2>
+      <div id="reviews"></div>
+      <form id="review-form" style="margin-top:14px;border-top:1px solid var(--line);padding-top:6px">
+        <h3 style="margin-top:12px">Deixe sua avaliação</h3>
+        <div class="row">
+          <div style="flex:1;min-width:140px"><label for="r-name">Seu nome</label><input id="r-name" maxlength="80" placeholder="Opcional"></div>
+          <div><label>Nota</label><div class="rate" id="r-rate"></div></div>
+        </div>
+        <label for="r-text">Comentário</label>
+        <textarea id="r-text" maxlength="2000" required placeholder="Conte como foi sua experiência"></textarea>
+        <div class="row" style="margin-top:10px"><button class="primary" id="r-send">Publicar avaliação</button><span class="muted small">Avaliações passam por moderação automática.</span></div>
+        <div id="r-notice" hidden></div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PAINEL ================= -->
+<section id="view-painel" class="grid" hidden>
+  <div class="grid cols">
+    <div class="card">
+      <h2>Catálogo</h2>
+      <div id="docs" class="small"></div>
+      <label for="file">Enviar arquivo (txt, md, csv, xlsx ou pdf)</label>
+      <div class="row"><input id="file" type="file" accept=".txt,.md,.csv,.xlsx,.pdf" style="flex:1"><button class="primary" id="upload">Enviar</button></div>
+      <div class="muted small" style="margin-top:6px">Enviar um arquivo com o mesmo nome substitui o anterior.</div>
+      <div id="doc-notice" hidden></div>
+    </div>
+    <div class="card">
+      <h2>Modelo de linguagem</h2>
+      <p class="muted small" style="margin-top:0">Qualquer endpoint compatível com OpenAI (Gemini, Groq, OpenRouter, Ollama…).</p>
+      <div id="llm-current" class="small"></div>
+      <form id="llm-form">
+        <label for="llm-url">URL base</label><input id="llm-url" required>
+        <label for="llm-model">Modelo</label><input id="llm-model" required>
+        <label for="llm-key">Chave de API</label><input id="llm-key" type="password" required autocomplete="off" placeholder="Necessária para salvar; nunca é exibida de volta">
+        <div class="row" style="margin-top:10px"><button class="primary">Salvar</button></div>
+      </form>
+      <div id="llm-notice" hidden></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Fila de moderação</h2><button id="refresh">Atualizar painel</button></div>
+    <p class="muted small">Avaliações que o classificador não aprovou com segurança ficam aqui até uma pessoa decidir.</p>
+    <div id="pending"></div>
+  </div>
+
+  <div class="grid cols">
+    <div class="card"><h2>Resumo da atividade</h2><div id="saving" class="stat" hidden></div><div id="summary"></div></div>
+    <div class="card"><h2>Últimas interações</h2><div id="logs"></div></div>
+  </div>
+</section>
+</main>
+
+<dialog id="config">
+  <form method="dialog" id="config-form">
+    <h2>Conexão com a API</h2>
+    <label for="c-url">URL da API</label><input id="c-url" value="http://localhost:8010" required>
+    <label for="c-pub">Chave pública (loja)</label><input id="c-pub" placeholder="sk_public_…">
+    <label for="c-adm">Chave admin (painel)</label><input id="c-adm" type="password" placeholder="sk_admin_…">
+    <label for="c-prod">ID do produto nas avaliações</label><input id="c-prod" value="mochila-urbana">
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button value="cancel">Cancelar</button><button class="primary" value="save">Conectar</button></div>
+  </form>
+</dialog>
+
+<script src="config.local.js" onerror="void 0"></script>
+<script>
+"use strict";
+const $ = (sel, root = document) => root.querySelector(sel);
+const STORE = "sac-demo-config";
+
+/* ---------- helpers (all user text goes through textContent, never innerHTML) ---------- */
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const clear = el => { while (el.firstChild) el.firstChild.remove(); return el; };
+const when = iso => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+function notice(el, kind, text) { el.className = "notice " + kind; el.textContent = text; el.hidden = false; }
+
+/* ---------- configuration ---------- */
+let cfg = { apiUrl: "http://localhost:8010", publicKey: "", adminKey: "", productId: "mochila-urbana", ...(window.DEMO_CONFIG || {}) };
+try { cfg = { ...cfg, ...JSON.parse(localStorage.getItem(STORE) || "{}"), ...(window.DEMO_CONFIG || {}) }; } catch { /* storage may be unavailable */ }
+
+async function api(path, { method = "GET", key, body, form } = {}) {
+  const headers = { Authorization: `Bearer ${key}` };
+  let payload;
+  if (form) payload = form;
+  else if (body) { headers["Content-Type"] = "application/json"; payload = JSON.stringify(body); }
+  const res = await fetch(cfg.apiUrl + path, { method, headers, body: payload });
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail || res.statusText);
+    throw Object.assign(new Error(detail), { status: res.status });
+  }
+  return data;
+}
+const asPublic = (path, opts = {}) => api(path, { ...opts, key: cfg.publicKey });
+const asAdmin = (path, opts = {}) => api(path, { ...opts, key: cfg.adminKey });
+
+async function checkConnection() {
+  const pill = $("#status");
+  try {
+    const me = await asPublic("/v1/me");
+    pill.textContent = `conectado · tenant ${me.tenant_id.slice(0, 8)}`; pill.className = "pill";
+  } catch (e) {
+    pill.textContent = e.status === 401 ? "chave inválida" : "API indisponível"; pill.className = "pill off";
+  }
+}
+
+/* ---------- tabs ---------- */
+function show(tab) {
+  $("#view-loja").hidden = tab !== "loja"; $("#view-painel").hidden = tab !== "painel";
+  $("#tab-loja").setAttribute("aria-selected", tab === "loja"); $("#tab-painel").setAttribute("aria-selected", tab === "painel");
+  if (tab === "painel") loadPanel(); else loadReviews();
+}
+$("#tab-loja").onclick = () => show("loja");
+$("#tab-painel").onclick = () => show("painel");
+
+/* ---------- chat ---------- */
+const SUGGESTIONS = [
+  "Qual o preço e o prazo de entrega da Mochila Urbana?",
+  "Cabe um notebook de 15 polegadas na mochila?",
+  "Como funciona a troca?",
+  "Vocês dão desconto no Pix?",
+  "Vocês vendem bicicleta elétrica?",
+];
+let history = [];
+const msgs = $("#msgs");
+
+function addMsg(kind, text, extra) {
+  const m = h("div", { class: "msg " + kind }, text);
+  if (extra) m.append(extra);
+  msgs.append(m); msgs.scrollTop = msgs.scrollHeight;
+  return m;
+}
+function resetChat() {
+  history = []; clear(msgs); $("#chips").hidden = false;
+  addMsg("bot", "Olá! Sou o assistente da loja. Posso ajudar com produtos, prazos de entrega, pagamento e trocas.");
+  clear($("#chips")).append(...SUGGESTIONS.map(q => h("button", { class: "chip", onclick: () => ask(q) }, q)));
+}
+$("#chat-reset").onclick = resetChat;
+
+async function ask(question) {
+  if (!question.trim()) return;
+  const send = $("#chat-send"); send.disabled = true; $("#chat-input").value = ""; $("#chips").hidden = true;
+  addMsg("user", question);
+  const typing = addMsg("bot typing", "Consultando o catálogo…");
+  const t0 = performance.now();
+  try {
+    const r = await asPublic("/v1/chat", { method: "POST", body: { question, history: history.slice(-6) } });
+    const ms = Math.round(performance.now() - t0);
+    typing.remove();
+    const meta = h("div", { class: "meta" },
+      r.cached && h("span", { class: "badge cache" }, "resposta do cache · sem chamar o LLM"),
+      r.handoff && h("span", { class: "badge warn" }, "fora do catálogo"),
+      h("span", { class: "badge" }, `${ms} ms`));
+    const box = h("div", {}, meta);
+    if (r.sources.length) box.append(h("details", { class: "sources" }, h("summary", {}, `Fontes (${r.sources.length})`),
+      r.sources.map(s => h("p", {}, `${s.filename} · relevância ${s.score.toFixed(2)} — ${s.content.slice(0, 220)}${s.content.length > 220 ? "…" : ""}`))));
+    if (r.handoff) box.append(h("div", { class: "actions" }, h("button", { onclick: e => {
+      e.target.disabled = true; addMsg("bot", "Pronto! Um atendente humano foi avisado e continuará esta conversa (simulação da demonstração)."); } }, "Falar com um atendente")));
+    const m = addMsg("bot" + (r.handoff ? " handoff" : ""), r.answer, box);
+    history.push({ role: "user", content: question }, { role: "assistant", content: r.answer });
+    return m;
+  } catch (e) {
+    typing.remove(); addMsg("bot handoff", e.status === 429 ? "Muitas perguntas seguidas. Aguarde um instante." : `Não consegui responder agora (${e.message}).`);
+  } finally { send.disabled = false; $("#chat-input").focus(); }
+}
+$("#chat-form").onsubmit = e => { e.preventDefault(); ask($("#chat-input").value); };
+
+/* ---------- reviews ---------- */
+let rating = 5;
+function drawRate() {
+  clear($("#r-rate")).append(...[1, 2, 3, 4, 5].map(n => h("button", { type: "button", class: n <= rating ? "on" : "", "aria-label": `${n} estrelas`,
+    onclick: () => { rating = n; drawRate(); } }, "★")));
+}
+const stars = n => "★".repeat(n || 0) + "☆".repeat(5 - (n || 0));
+async function loadReviews() {
+  const box = clear($("#reviews"));
+  try {
+    const list = await asPublic(`/v1/reviews?product_id=${encodeURIComponent(cfg.productId)}&limit=20`);
+    if (!list.length) return box.append(h("p", { class: "muted" }, "Ainda não há avaliações publicadas."));
+    const avg = list.filter(r => r.rating).reduce((a, r, _, arr) => a + r.rating / arr.length, 0);
+    box.append(h("p", { class: "muted small", style: "margin-top:0" }, `${list.length} avaliações · média ${avg.toFixed(1)} de 5`));
+    for (const r of list) box.append(h("div", { class: "review" },
+      h("div", {}, h("strong", {}, r.author_name || "Cliente"), " ", h("span", { class: "stars" }, stars(r.rating)), " ", h("span", { class: "muted small" }, when(r.created_at))),
+      h("div", {}, r.text)));
+  } catch (e) { box.append(h("p", { class: "muted" }, "Não foi possível carregar as avaliações.")); }
+}
+$("#review-form").onsubmit = async e => {
+  e.preventDefault();
+  const btn = $("#r-send"), note = $("#r-notice"); btn.disabled = true; note.hidden = true;
+  try {
+    const r = await asPublic("/v1/reviews", { method: "POST", body: {
+      text: $("#r-text").value, product_id: cfg.productId, rating, author_name: $("#r-name").value || null } });
+    $("#r-text").value = "";
+    if (r.status === "approved") { notice(note, "ok", "Avaliação publicada. Obrigado!"); loadReviews(); }
+    else notice(note, "warn", "Recebemos sua avaliação. Ela será publicada após uma análise da loja.");
+  } catch (err) { notice(note, "bad", err.status === 429 ? "Muitos envios seguidos. Tente de novo em instantes." : `Não foi possível enviar (${err.message}).`); }
+  finally { btn.disabled = false; }
+};
+
+/* ---------- admin panel ---------- */
+const OUTCOME_CLASS = { cached: "cache", answered: "ok", approved: "ok", handoff: "warn", pending_review: "warn", llm_error: "bad", rejected: "bad" };
+const outcomeBadge = o => h("span", { class: "badge " + (OUTCOME_CLASS[o] || "") }, o);
+const noKey = box => box.append(h("p", { class: "muted" }, "Informe a chave admin em ⚙ Conexão."));
+
+async function loadDocs() {
+  const box = clear($("#docs"));
+  try {
+    const docs = await asAdmin("/v1/documents");
+    if (!docs.length) return box.append(h("p", { class: "muted" }, "Nenhum arquivo enviado ainda."));
+    box.append(h("table", {}, h("tr", {}, h("th", {}, "Arquivo"), h("th", {}, "Trechos"), h("th", {}, "Enviado"), h("th", {})),
+      docs.map(d => h("tr", {}, h("td", {}, d.filename), h("td", {}, d.chunk_count), h("td", {}, when(d.created_at)),
+        h("td", {}, h("button", { class: "danger small", onclick: async () => { await asAdmin(`/v1/documents/${d.id}`, { method: "DELETE" }); loadDocs(); } }, "Excluir"))))));
+  } catch { noKey(box); }
+}
+$("#upload").onclick = async () => {
+  const file = $("#file").files[0], note = $("#doc-notice");
+  if (!file) return notice(note, "warn", "Escolha um arquivo primeiro.");
+  const form = new FormData(); form.append("file", file);
+  $("#upload").disabled = true;
+  try { const d = await asAdmin("/v1/documents", { method: "POST", form }); notice(note, "ok", `${d.filename}: ${d.chunk_count} trechos indexados.`); loadDocs(); }
+  catch (e) { notice(note, "bad", `Falhou: ${e.message}`); } finally { $("#upload").disabled = false; }
+};
+
+async function loadLlm() {
+  const box = clear($("#llm-current"));
+  try {
+    const c = await asAdmin("/v1/llm");
+    box.append(h("p", {}, "Atual: ", h("strong", {}, c.model), " em ", c.base_url, " · chave ", c.api_key_hint));
+    $("#llm-url").value = c.base_url; $("#llm-model").value = c.model;
+  } catch (e) { if (e.status === 404) box.append(h("p", { class: "muted" }, "Nenhum modelo configurado.")); else noKey(box); }
+}
+$("#llm-form").onsubmit = async e => {
+  e.preventDefault(); const note = $("#llm-notice");
+  try { await asAdmin("/v1/llm", { method: "PUT", body: { base_url: $("#llm-url").value, model: $("#llm-model").value, api_key: $("#llm-key").value } });
+    $("#llm-key").value = ""; notice(note, "ok", "Configuração salva. O cache de respostas foi limpo."); loadLlm(); }
+  catch (err) { notice(note, "bad", `Falhou: ${err.message}`); }
+};
+
+async function loadPending() {
+  const box = clear($("#pending"));
+  try {
+    const list = await asAdmin("/v1/reviews?status=pending_review&limit=50");
+    if (!list.length) return box.append(h("p", { class: "muted" }, "Nenhuma avaliação aguardando análise. ✔"));
+    for (const r of list) {
+      const decide = async d => { await asAdmin(`/v1/reviews/${r.id}/decision`, { method: "POST", body: { decision: d } }); loadPending(); };
+      box.append(h("div", { class: "review" },
+        h("div", {}, h("strong", {}, r.author_name || "Anônimo"), " ", h("span", { class: "stars" }, stars(r.rating)), " ", h("span", { class: "muted small" }, when(r.created_at))),
+        h("div", {}, r.text),
+        h("div", { class: "meta" }, h("span", { class: "badge warn" }, `${r.category} · confiança ${r.confidence.toFixed(2)}`), h("span", { class: "muted" }, r.reason)),
+        h("div", { class: "actions" },
+          h("button", { class: "primary", onclick: () => decide("approve") }, "Publicar"),
+          h("button", { onclick: () => decide("reject") }, "Rejeitar"),
+          h("button", { class: "danger", onclick: async () => { await asAdmin(`/v1/reviews/${r.id}`, { method: "DELETE" }); loadPending(); } }, "Apagar dados"))));
+    }
+  } catch { noKey(box); }
+}
+
+async function loadActivity() {
+  const sum = clear($("#summary")), logs = clear($("#logs"));
+  try {
+    const stats = await asAdmin("/v1/interactions/summary");
+    const cached = stats.find(s => s.kind === "chat" && s.outcome === "cached")?.count || 0;
+    const answered = stats.find(s => s.kind === "chat" && s.outcome === "answered")?.count || 0;
+    const note = $("#saving"); note.hidden = !cached;
+    note.textContent = `O cache semântico evitou ${cached} de ${cached + answered} chamadas ao LLM em perguntas de chat.`;
+    sum.append(stats.length ? h("table", {}, h("tr", {}, h("th", {}, "Tipo"), h("th", {}, "Resultado"), h("th", {}, "Qtde"), h("th", {}, "Média")),
+      stats.map(s => h("tr", {}, h("td", {}, s.kind), h("td", {}, outcomeBadge(s.outcome)), h("td", {}, s.count), h("td", {}, `${s.avg_latency_ms} ms`)))) : h("p", { class: "muted" }, "Sem atividade ainda."));
+    const items = await asAdmin("/v1/interactions?limit=12");
+    logs.append(items.length ? h("table", {}, h("tr", {}, h("th", {}, "Quando"), h("th", {}, "Resultado"), h("th", {}, "Entrada (anonimizada)")),
+      items.map(i => h("tr", {}, h("td", {}, when(i.created_at)), h("td", {}, outcomeBadge(i.outcome), h("div", { class: "muted small" }, `${i.latency_ms} ms`)),
+        h("td", {}, i.input_text.slice(0, 90) + (i.input_text.length > 90 ? "…" : ""))))) : h("p", { class: "muted" }, "Sem interações ainda."));
+  } catch { noKey(sum); }
+}
+function loadPanel() { loadDocs(); loadLlm(); loadPending(); loadActivity(); }
+$("#refresh").onclick = loadPanel;
+
+/* ---------- connection dialog ---------- */
+const dlg = $("#config");
+$("#open-config").onclick = () => {
+  $("#c-url").value = cfg.apiUrl; $("#c-pub").value = cfg.publicKey; $("#c-adm").value = cfg.adminKey; $("#c-prod").value = cfg.productId;
+  dlg.showModal();
+};
+$("#config-form").onsubmit = e => {
+  if (e.submitter?.value !== "save") return;
+  cfg = { ...cfg, apiUrl: $("#c-url").value.replace(/\/$/, ""), publicKey: $("#c-pub").value.trim(), adminKey: $("#c-adm").value.trim(), productId: $("#c-prod").value.trim() };
+  try { localStorage.setItem(STORE, JSON.stringify(cfg)); } catch { /* ignore */ }
+  checkConnection(); show($("#tab-painel").getAttribute("aria-selected") === "true" ? "painel" : "loja");
+};
+
+/* ---------- start ---------- */
+drawRate(); resetChat(); checkConnection(); loadReviews();
+if (!cfg.publicKey) dlg.showModal();
+</script>
+</body>
+</html>

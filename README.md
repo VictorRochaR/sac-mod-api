@@ -85,6 +85,26 @@ Reviews are published only when the model says `ok` with confidence >= `MODERATI
 anything else waits in `pending_review`. CPF, CNPJ, e-mail, phone and card numbers are redacted
 before text reaches the LLM or the interaction log.
 
+## Demo
+
+`demo/index.html` is a single static page that consumes the API like a real client would: a **storefront**
+tab (product page with the assistant chat and reviews, using a public key) and a **back-office** tab
+(catalog upload, LLM settings, moderation queue, activity log, using an admin key). It has no build step and no
+dependencies.
+
+```bash
+GEMINI_API_KEY=... scripts/setup_demo.sh              # starts the API, creates the tenant, loads the sample catalog
+python3 -m http.server 5180 --directory demo          # then open http://localhost:5180
+```
+
+`setup_demo.sh` writes `demo/config.local.js` (git-ignored, it holds the keys) so the page connects by itself;
+without it the page asks for the API URL and keys in the connection dialog. The API needs `CORS_ORIGINS` to include
+the page origin, which the script sets.
+
+| Storefront | Chat with cache hit and sources | Back-office |
+|---|---|---|
+| ![loja](docs/demo/loja.png) | ![chat](docs/demo/chat-cache.png) | ![painel](docs/demo/painel.png) |
+
 ## License
 
 Copyright (c) 2026 Victor José Brigeiro da Rocha. Released under the
