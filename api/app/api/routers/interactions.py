@@ -2,9 +2,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import AdminKeyDep, list_interactions_uc, summarize_interactions_uc
-from app.api.schemas import InteractionOut, OutcomeStatsOut
+from app.api.deps import AdminKeyDep, erase_interactions_uc, list_interactions_uc, summarize_interactions_uc
+from app.api.schemas import DeletedOut, InteractionOut, OutcomeStatsOut
 from app.application.use_cases.interactions import ListInteractions, SummarizeInteractions
+from app.application.use_cases.privacy import EraseInteractions
 from app.domain.entities import InteractionKind
 
 router = APIRouter(prefix="/v1/interactions", tags=["logs"])
@@ -20,6 +21,16 @@ def list_interactions(
 ):
     """Audit log of chat and moderation calls, newest first. Inputs are stored with personal data redacted."""
     return uc.execute(key.tenant_id, kind, limit, offset)
+
+
+@router.delete("", response_model=DeletedOut)
+def erase_interactions(
+    key: AdminKeyDep,
+    uc: Annotated[EraseInteractions, Depends(erase_interactions_uc)],
+    older_than_days: Annotated[int | None, Query(ge=0)] = None,
+):
+    """Deletes the tenant's audit log (all of it, or only entries older than `older_than_days`)."""
+    return DeletedOut(deleted=uc.execute(key.tenant_id, older_than_days))
 
 
 @router.get("/summary", response_model=list[OutcomeStatsOut])

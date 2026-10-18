@@ -1,17 +1,19 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.api.deps import (
     AdminKeyDep,
     AnyKeyDep,
     ThrottledKeyDep,
     decide_review_uc,
+    erase_review_uc,
     list_reviews_uc,
     submit_review_uc,
 )
 from app.api.schemas import ReviewDecision, ReviewDetailOut, ReviewIn, ReviewOut
+from app.application.use_cases.privacy import EraseReview
 from app.application.use_cases.reviews import DecideReview, ListReviews, SubmitReview
 from app.domain.entities import KeyScope, ReviewStatus
 
@@ -39,6 +41,13 @@ def list_reviews(
         return [ReviewOut.model_validate(r) for r in reviews]
     reviews = uc.execute(key.tenant_id, status_filter, product_id, limit, offset)
     return [ReviewDetailOut.model_validate(r, from_attributes=True) for r in reviews]
+
+
+@router.delete("/{review_id}", status_code=status.HTTP_204_NO_CONTENT)
+def erase_review(review_id: UUID, key: AdminKeyDep, uc: Annotated[EraseReview, Depends(erase_review_uc)]):
+    """Right to erasure: permanently deletes a review and the author name stored with it."""
+    uc.execute(key.tenant_id, review_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/{review_id}/decision", response_model=ReviewDetailOut)

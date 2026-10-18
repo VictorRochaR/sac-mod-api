@@ -9,6 +9,7 @@ from app.application.use_cases.chat import AnswerQuestion, ChatPolicy
 from app.application.use_cases.documents import DeleteDocument, GetDocument, IngestDocument, ListDocuments
 from app.application.use_cases.interactions import ListInteractions, SummarizeInteractions
 from app.application.use_cases.llm import GetLlmConfig, SetLlmConfig
+from app.application.use_cases.privacy import DeleteTenant, EraseInteractions, EraseReview, PurgeExpiredData
 from app.application.use_cases.reviews import DecideReview, ListReviews, SubmitReview
 from app.application.use_cases.search import SearchCatalog
 from app.application.use_cases.tenants import (
@@ -201,3 +202,25 @@ def list_interactions_uc(session: SessionDep) -> ListInteractions:
 
 def summarize_interactions_uc(session: SessionDep) -> SummarizeInteractions:
     return SummarizeInteractions(SqlInteractionRepository(session))
+
+
+def erase_review_uc(session: SessionDep) -> EraseReview:
+    return EraseReview(SqlReviewRepository(session))
+
+
+def erase_interactions_uc(session: SessionDep) -> EraseInteractions:
+    return EraseInteractions(SqlInteractionRepository(session))
+
+
+def delete_tenant_uc(session: SessionDep) -> DeleteTenant:
+    return DeleteTenant(SqlTenantRepository(session))
+
+
+def purge_expired_uc(request: Request, session: SessionDep) -> PurgeExpiredData:
+    settings = request.app.state.settings
+    return PurgeExpiredData(
+        SqlInteractionRepository(session),
+        SqlAnswerCacheRepository(session),
+        settings.interaction_retention_days,
+        settings.semantic_cache_ttl_seconds,
+    )

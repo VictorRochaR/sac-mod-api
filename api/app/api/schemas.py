@@ -89,6 +89,15 @@ class ChatResponse(BaseModel):
     cached: bool = Field(description="True when a previous, semantically equivalent answer was reused (no LLM call).")
 
 
+class PurgeOut(BaseModel):
+    interactions_deleted: int
+    cache_entries_deleted: int
+
+
+class DeletedOut(BaseModel):
+    deleted: int
+
+
 class OutcomeStatsOut(BaseModel):
     kind: InteractionKind
     outcome: str

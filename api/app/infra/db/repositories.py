@@ -46,6 +46,10 @@ class SqlTenantRepository:
         row = self._session.get(TenantModel, tenant_id)
         return Tenant(id=row.id, name=row.name, created_at=row.created_at) if row else None
 
+    def delete(self, tenant_id: UUID) -> None:
+        # Foreign keys are ON DELETE CASCADE, so the database removes every dependent row.
+        self._session.execute(delete(TenantModel).where(TenantModel.id == tenant_id))
+
 
 class SqlApiKeyRepository:
     def __init__(self, session: Session):
@@ -220,6 +224,12 @@ class SqlReviewRepository:
         row.status = review.status.value
         self._session.flush()
 
+    def delete(self, tenant_id: UUID, review_id: UUID) -> bool:
+        result = self._session.execute(
+            delete(ReviewModel).where(ReviewModel.id == review_id, ReviewModel.tenant_id == tenant_id)
+        )
+        return result.rowcount > 0
+
     def list_for_tenant(
         self, tenant_id: UUID, status: ReviewStatus | None, product_id: str | None, limit: int, offset: int
     ) -> list[Review]:
@@ -251,6 +261,15 @@ class SqlInteractionRepository:
             )
         )
         self._session.flush()
+
+    def delete_for_tenant(self, tenant_id: UUID, older_than: datetime | None) -> int:
+        statement = delete(InteractionModel).where(InteractionModel.tenant_id == tenant_id)
+        if older_than is not None:
+            statement = statement.where(InteractionModel.created_at < older_than)
+        return self._session.execute(statement).rowcount
+
+    def delete_older_than(self, cutoff: datetime) -> int:
+        return self._session.execute(delete(InteractionModel).where(InteractionModel.created_at < cutoff)).rowcount
 
     def summarize(self, tenant_id: UUID) -> list[OutcomeStats]:
         rows = self._session.execute(
@@ -336,6 +355,9 @@ class SqlAnswerCacheRepository:
 
     def clear(self, tenant_id: UUID) -> None:
         self._session.execute(delete(AnswerCacheModel).where(AnswerCacheModel.tenant_id == tenant_id))
+
+    def delete_older_than(self, cutoff: datetime) -> int:
+        return self._session.execute(delete(AnswerCacheModel).where(AnswerCacheModel.created_at < cutoff)).rowcount
 
 
 def _review_columns(review: Review) -> dict:

@@ -14,8 +14,11 @@ The API is the product; admin panels and storefronts are just clients of it.
 | Per-tenant LLM config (`base_url + api_key + model`, any OpenAI-compatible provider, key encrypted at rest) | done |
 | `POST /v1/chat`: RAG answer, grounded prompt, human handoff, PII redaction, retry on provider hiccups | done |
 | `POST /v1/reviews`: LLM moderation, human review queue, public listing of approved only | done |
-| Interaction log, per-key rate limit | done |
-| Semantic cache, load tests, LGPD audit, diagrams | next |
+| Interaction log + summary, per-key rate limit | done |
+| Semantic answer cache (per tenant, cleared on catalog/LLM change) | done |
+| LGPD: erasure routes, retention purge, tenant offboarding, security review ([docs/lgpd-e-seguranca.md](docs/lgpd-e-seguranca.md)) | done |
+| Diagrams ([docs/diagramas.md](docs/diagramas.md)) | done |
+| Load tests | next |
 
 Diagrams (architecture, clean-architecture layers, data model, RAG and moderation flows): [docs/diagramas.md](docs/diagramas.md).
 
@@ -69,6 +72,11 @@ curl -X POST localhost:8000/v1/reviews/$ID/decision -H "Authorization: Bearer $A
 curl "localhost:8000/v1/interactions?kind=chat" -H "Authorization: Bearer $ADMIN_KEY"
 ```
 
+Repeated or equivalent stand-alone questions (cosine similarity >= 0.95, measured with the shipped
+multilingual model: paraphrases score 0.96-0.99, a different question about the same product 0.89)
+are answered from the cache with `cached: true` and no LLM call; `GET /v1/interactions/summary`
+shows how many calls it saved.
+
 `/v1/chat` answers `handoff: true` (without spending LLM tokens when nothing relevant was
 retrieved) whenever the catalog does not cover the question, so the storefront can offer a human.
 Reviews are published only when the model says `ok` with confidence >= `MODERATION_APPROVE_THRESHOLD`;
@@ -90,9 +98,8 @@ covers cross-tenant isolation.
 
 ## Known tuning items
 
-- Tabular files are packed up to `CHUNK_SIZE` chars, so several products can share a chunk.
-  One-row-per-chunk would sharpen retrieval for catalogs.
 - The rate limiter is in-process; use a shared store (Redis) when running more than one replica.
 - Set `BLOCK_PRIVATE_LLM_HOSTS=true` on hosted deployments so tenants cannot point the LLM URL at internal addresses.
-- Failed LLM calls (502) are not written to the interaction log yet.
+- The container still runs as root and ships test dependencies; see the production checklist in
+  [docs/lgpd-e-seguranca.md](docs/lgpd-e-seguranca.md).
 - Schema is created with `create_all` at startup; switch to Alembic before the first real deploy.
