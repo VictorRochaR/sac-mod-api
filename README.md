@@ -168,7 +168,7 @@ Uptime verification, security validation, API production link and WIKI.
 Uptime robot status: [![Uptime Robot status](https://img.shields.io/uptimerobot/status/m804851393-618b044b6f6affb8ef9c4d60)](https://stats.uptimerobot.com/EAQ6E3kaSq) </br>
 SonarQube status: [![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=VictorRochaR_sac-mod-api&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=VictorRochaR_sac-mod-api)</br>
 API link: [https://2-28-56-104.sslip.io/docs](https://2-28-56-104.sslip.io/docs)</br>
-WIKI: [https://github.com/VictorRochaR/sac-mod-api/wiki](https://github.com/VictorRochaR/sac-mod-api/)
+WIKI: [https://github.com/VictorRochaR/sac-mod-api/wiki](https://github.com/VictorRochaR/sac-mod-api/wiki)
 
 ## Known tuning items
 
