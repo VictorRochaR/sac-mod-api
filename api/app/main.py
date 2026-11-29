@@ -107,6 +107,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health", tags=["meta"])
     def health():
-        return {"status": "ok"}
+        return {"status": "healthy"}
 
     return app
