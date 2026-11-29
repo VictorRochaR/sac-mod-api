@@ -1,0 +1,76 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - master
+      - staging
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            api:
+              - 'api/**'
+              - '.github/workflows/deploy.yml'
+
+  deploy-api:
+    needs: changes
+    if: >-
+      (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging') &&
+      (github.event_name == 'workflow_dispatch' || needs.changes.outputs.api == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Set image repository and tags based on branch
+        id: set-image
+        run: |
+          echo "repository=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF" == "refs/heads/master" ]; then
+            echo "tags=$GITHUB_SHA,latest" >> "$GITHUB_OUTPUT"
+          else
+            echo "tags=staging" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and push Docker image
+        env:
+          REPOSITORY: ${{ steps.set-image.outputs.repository }}
+          TAGS: ${{ steps.set-image.outputs.tags }}
+        run: |
+          IFS=',' read -ra TAG_ARRAY <<< "$TAGS"
+          DOCKER_TAGS=()
+          for tag in "${TAG_ARRAY[@]}"; do
+            DOCKER_TAGS+=(-t "$REPOSITORY:$tag")
+          done
+          docker build "${DOCKER_TAGS[@]}" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            api
+          for tag in "${TAG_ARRAY[@]}"; do
+            docker push "$REPOSITORY:$tag"
+          done

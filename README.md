@@ -24,6 +24,29 @@ The API is the product; admin panels and storefronts are just clients of it.
 
 Diagrams (architecture, clean-architecture layers, data model, RAG and moderation flows): [docs/diagramas.md](docs/diagramas.md).
 
+## CI/CD
+
+- **PR Check** (pull requests to `master`): builds the API image and runs `ruff check`. Drafts and docs-only changes are skipped.
+- **Deploy** (push to `master` or `staging`, or manual run): publishes the image to `ghcr.io/victorrochar/sac-mod-api`,
+  tagged `latest` + commit SHA on `master` and `staging` on `staging`. It uses the built-in `GITHUB_TOKEN`; no secrets to configure.
+
+To run the published image anywhere with Docker, with [Watchtower](https://github.com/nicholas-fedor/watchtower)
+pulling new versions every 60s, copy only `deploy/docker-compose.yml` to the host and create a `.env` next to it:
+
+```bash
+POSTGRES_PASSWORD=...      # letters and digits only (it goes inside the database URL)
+PLATFORM_ADMIN_KEY=...
+SECRETS_KEY=...            # openssl rand -base64 32 | tr '+/' '-_'
+```
+
+```bash
+docker compose up -d
+docker compose logs -f watchtower
+```
+
+Watchtower only updates the `api` container. It needs the Docker socket, which gives it full control of the host's
+Docker, so use this setup on a test machine.
+
 ## Run
 
 ```bash
