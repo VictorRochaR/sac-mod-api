@@ -26,7 +26,7 @@ Diagrams (architecture, clean-architecture layers, data model, RAG and moderatio
 
 ## CI/CD
 
-- **PR Check** (pull requests to `master`): builds the API image and runs `ruff check`. Drafts and docs-only changes are skipped.
+- **PR Check** (pull requests to `master`): builds the API image, runs `ruff check` and the test suite against PostgreSQL with pgvector. Drafts and docs-only changes are skipped.
 - **Deploy** (push to `master` or `staging`, or manual run): publishes the image to `ghcr.io/victorrochar/sac-mod-api`,
   tagged `latest` + commit SHA on `master` and `staging` on `staging`. It uses the built-in `GITHUB_TOKEN`; no secrets to configure.
 

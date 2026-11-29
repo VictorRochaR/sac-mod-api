@@ -30,6 +30,7 @@ jobs:
           filters: |
             api:
               - 'api/**'
+              - 'docker-compose.yml'
               - '.github/workflows/**'
 
   build:
@@ -40,6 +41,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build da imagem
         run: docker build api
+
+  test:
+    needs: changes
+    if: ${{ needs.changes.outputs.api == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testes
+        run: docker compose run --build --rm -e EMBEDDING_BACKEND=fake api pytest -q -p no:cacheprovider
 
   lint:
     needs: changes
